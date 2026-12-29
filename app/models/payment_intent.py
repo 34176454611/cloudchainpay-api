@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, JSON, String, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import DateTime, ForeignKey, Index, String, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -21,7 +21,7 @@ class PaymentIntent(Base):
     payment_id: Mapped[str] = mapped_column(String(69), unique=True, nullable=False, index=True)
     order_reference: Mapped[str] = mapped_column(String(256), nullable=False)
     intent_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    envelope: Mapped[dict] = mapped_column(JSON, nullable=False)
+    envelope: Mapped[dict] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="CREATED")
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

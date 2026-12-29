@@ -6,6 +6,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.profiles.catalog import load_catalog, profile_content_hash
+from app.services.receipts import build_preliminary_receipt, validate_manifest
 from app.services.payment_intents import (
     compute_intent_hash,
     derive_payment_id,
@@ -106,3 +107,53 @@ def test_recipient_commitment_is_chain_scoped():
     first = derive_recipient_commitment("eip155:1", "0x1111111111111111111111111111111111111111")
     second = derive_recipient_commitment("eip155:56", "0x1111111111111111111111111111111111111111")
     assert first != second
+
+
+def test_preliminary_receipt_manifest_and_non_verified_status():
+    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    envelope = {"intent": intent, "signature": signature}
+    receipt = build_preliminary_receipt(
+        envelope,
+        {
+            "signing_key_id": key_id,
+            "signing_public_key": public_key,
+            "identity_status": "UNVERIFIED",
+        },
+        intent["payment_options"][0],
+        "0x" + "1" * 64,
+        0,
+    )
+    assert receipt["verification"][0]["status"] == "INDETERMINATE"
+    assert receipt["claim"]["status"] == "UNAVAILABLE"
+    assert validate_manifest(receipt) == []
+
+
+def test_receipt_manifest_detects_intent_tampering():
+    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    receipt = build_preliminary_receipt(
+        {"intent": intent, "signature": signature},
+        {
+            "signing_key_id": key_id,
+            "signing_public_key": public_key,
+            "identity_status": "UNVERIFIED",
+        },
+        intent["payment_options"][0],
+        "0x" + "2" * 64,
+        0,
+    )
+    receipt["intent"]["order_reference"] = "tampered"
+    assert any("content hash mismatch" in error for error in validate_manifest(receipt))
+
+
+def test_historical_intent_can_be_validated_after_expiry():
+    intent, _, _, merchant_id, key_id = make_envelope()
+    intent["issued_at"] = "2020-01-01T00:00:00Z"
+    intent["expires_at"] = "2020-01-01T00:15:00Z"
+    validate_intent(intent, merchant_id, key_id, require_unexpired=False)
+
+
+def test_profile_hash_substitution_is_rejected():
+    intent, _, _, merchant_id, key_id = make_envelope()
+    intent["payment_options"][0]["chain_profile_ref"]["profile_hash"] = "0" * 64
+    with pytest.raises(ValueError):
+        validate_intent(intent, merchant_id, key_id)
