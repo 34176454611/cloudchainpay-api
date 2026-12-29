@@ -161,7 +161,7 @@ def test_intent_signature_is_authorized_by_anchor_signed_identity_snapshot():
     )
     digest = compute_intent_hash(intent)
     key_id = "merchant-key-1"
-    message = b"CCP-INTENT-SIGN-V1\\x00" + digest + len(key_id).to_bytes(2, "big") + key_id.encode()
+    message = b"CCP-INTENT-SIGN-V1\x00" + digest + len(key_id).to_bytes(2, "big") + key_id.encode()
     signature = Ed25519PrivateKey.from_private_bytes(MERCHANT_SEED).sign(message)
     envelope = {
         "signature_version": "0.1",
