@@ -8,7 +8,7 @@ This status is based on committed code and GitHub Actions evidence. A component 
 |---|---|---|
 | FastAPI service | PARTIALLY COMPLETED | Application, routes, OpenAPI, request IDs, unified errors. Production runtime not deployed. |
 | PostgreSQL schema | PARTIALLY COMPLETED | Merchant, API key, Payment Intent, Receipt migrations. CI applies migrations and checks ORM metadata. |
-| Merchant authentication | PARTIALLY COMPLETED | API key hash storage, Bearer authentication, scopes, create/list/revoke. Domain identity remains UNVERIFIED. |
+| Merchant authentication | PARTIALLY COMPLETED | API key hash storage, Bearer authentication, scopes, create/list/revoke, expiring keys, and DNS TXT domain-control challenge. Registration remains PENDING until DNS proof is verified. Legal-entity/KYB and HTTPS proof are not implemented. |
 | Payment Intent | PARTIALLY COMPLETED | Protocol v0.1 field checks, CP-ENC-1, recipient commitment, JCS, Intent Hash, Ed25519 verification, exact candidate profile hashes, persisted latest status/report, and per-option verification history. |
 | EVM verification | PARTIALLY COMPLETED | Read-only RPC adapter and ERC-20 receipt/log decoder. Production profile remains candidate; source/finality policy gates block VERIFIED. |
 | TRON verification | PARTIALLY COMPLETED | Read-only SolidityNode observation, Base58Check and TRC-20 event decoder. Production profile remains candidate; event-index/finality/source policy gates block VERIFIED. |
@@ -28,7 +28,7 @@ This status is based on committed code and GitHub Actions evidence. A component 
 - Ethereum genesis/network identity, finalized checkpoint acquisition, and independent source thresholds require conformance evidence.
 - TRON solidified receipt acquisition and canonical log event-index mapping require cross-provider conformance vectors.
 - Asset decimals require direct on-chain reads and independent corroboration before profile freeze.
-- Merchant domain HTTPS + DNS TXT challenge and identity binding are not implemented.
+- DNS TXT domain-control challenge is implemented; HTTPS well-known proof, periodic revalidation, and legal-entity/KYB identity binding remain unimplemented.
 - No production Registry deployment is configured; no Registry claim is emitted or implied.
 - RPC URLs must be configured outside source control. Two endpoint observations do not by themselves prove independent operators.
 - Production DNS, TLS, hosting, monitoring, and secret-management credentials are not available in this repository workflow.

@@ -57,6 +57,7 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         raw_key = created["api_key"]
         merchant_id = created["merchant_id"]
         assert created["identity_status"] == "UNVERIFIED"
+        assert created["status"] == "PENDING"
 
         with SessionLocal() as db:
             record = db.query(ApiKey).filter_by(
@@ -66,6 +67,33 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
             assert raw_key not in record.key_hash
 
         auth = {"Authorization": f"Bearer {raw_key}"}
+        blocked_activation = client.post(
+            "/api/v1/merchants/me/status", headers=auth, json={"status": "ACTIVE"}
+        )
+        assert blocked_activation.status_code == 409
+        assert blocked_activation.json()["error"]["code"] == "MERCHANT_IDENTITY_UNVERIFIED"
+
+        challenge_response = client.post(
+            "/api/v1/merchants/me/identity-challenges", headers=auth
+        )
+        assert challenge_response.status_code == 201
+        challenge = challenge_response.json()
+        assert challenge["method"] == "DNS_TXT"
+        assert challenge["txt_name"] == "_cloudchainpay-verification.integration.example.com"
+        from app.services import merchant_identity
+        monkeypatch.setattr(
+            merchant_identity, "lookup_txt_records",
+            lambda name: [challenge["txt_value"]] if name == challenge["txt_name"] else [],
+        )
+        verified = client.post(
+            f"/api/v1/merchants/me/identity-challenges/{challenge['challenge_id']}/verify",
+            headers=auth,
+        )
+        assert verified.status_code == 200
+        assert verified.json()["status"] == "VERIFIED"
+        activated = client.get(f"/api/v1/merchants/{merchant_id}", headers=auth)
+        assert activated.status_code == 200
+        assert activated.json()["identity_status"] == "VERIFIED"
         suspended = client.post(
             "/api/v1/merchants/me/status", headers=auth, json={"status": "SUSPENDED"}
         )

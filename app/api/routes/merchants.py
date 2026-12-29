@@ -10,14 +10,18 @@ from app.api.deps import require_scope
 from app.db.session import get_db
 from app.models.api_key import ApiKey
 from app.models.merchant import Merchant
+from app.models.merchant_identity_challenge import MerchantIdentityChallenge
 from app.schemas.merchant import (
     ApiKeyCreate,
     MerchantCreate,
     MerchantCreated,
     MerchantRead,
     MerchantStatusUpdate,
+    IdentityChallengeCreated,
+    IdentityChallengeStatus,
 )
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
+from app.services.merchant_identity import create_dns_challenge, verify_dns_challenge
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
 
@@ -35,7 +39,7 @@ def create_merchant(payload: MerchantCreate, db: Session = Depends(get_db)):
         display_name=payload.display_name,
         signing_key_id=payload.signing_key_id,
         signing_public_key=payload.signing_public_key,
-        status="ACTIVE",
+        status="PENDING",
         identity_status="UNVERIFIED",
     )
     db.add(merchant)
@@ -160,6 +164,8 @@ def update_merchant_status(
     current: Merchant = Depends(require_scope("merchant:manage")),
     db: Session = Depends(get_db),
 ):
+    if payload.status == "ACTIVE" and current.identity_status != "VERIFIED":
+        raise HTTPException(status_code=409, detail={"code": "MERCHANT_IDENTITY_UNVERIFIED"})
     current.status = payload.status
     db.add(current)
     db.commit()
@@ -169,3 +175,55 @@ def update_merchant_status(
         "status": current.status,
         "identity_status": current.identity_status,
     }
+
+
+@router.post("/me/identity-challenges", response_model=IdentityChallengeCreated, status_code=201)
+def create_identity_challenge(
+    current: Merchant = Depends(require_scope("merchant:manage")),
+    db: Session = Depends(get_db),
+):
+    domain = current.merchant_id.removeprefix("dns:")
+    challenge, txt_value = create_dns_challenge(db, current.id, domain)
+    return IdentityChallengeCreated(
+        challenge_id=challenge.id,
+        method="DNS_TXT",
+        txt_name=challenge.txt_name,
+        txt_value=txt_value,
+        expires_at=challenge.expires_at,
+        instructions="Publish this exact TXT value at the supplied DNS name, then call the verification endpoint.",
+    )
+
+
+@router.post("/me/identity-challenges/{challenge_id}/verify", response_model=IdentityChallengeStatus)
+def verify_identity_challenge(
+    challenge_id: uuid.UUID,
+    current: Merchant = Depends(require_scope("merchant:manage")),
+    db: Session = Depends(get_db),
+):
+    challenge = db.scalar(
+        select(MerchantIdentityChallenge).where(
+            MerchantIdentityChallenge.id == challenge_id,
+            MerchantIdentityChallenge.merchant_pk == current.id,
+        )
+    )
+    if challenge is None:
+        raise HTTPException(status_code=404, detail={"code": "IDENTITY_CHALLENGE_NOT_FOUND"})
+    if not verify_dns_challenge(db, challenge):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "DNS_IDENTITY_PROOF_NOT_FOUND",
+                "message": "The expected DNS TXT proof is not present or the challenge has expired.",
+            },
+        )
+    current.identity_status = "VERIFIED"
+    current.status = "ACTIVE"
+    db.add(current)
+    db.commit()
+    db.refresh(challenge)
+    return IdentityChallengeStatus(
+        challenge_id=challenge.id,
+        status=challenge.status,
+        verified_at=challenge.verified_at,
+        expires_at=challenge.expires_at,
+    )

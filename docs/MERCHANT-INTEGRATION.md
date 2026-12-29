@@ -13,7 +13,7 @@ Request: POST /api/v1/merchants
       "signing_public_key": "<base64-encoded-32-byte-Ed25519-public-key>"
     }
 
-The response contains an API key exactly once. Store it in a secret manager. The database stores only its SHA-256 hash. Merchant identity is returned as UNVERIFIED; registration does not prove domain ownership.
+The response contains an API key exactly once. Store it in a secret manager. The database stores only its SHA-256 hash. Registration returns status=PENDING and identity_status=UNVERIFIED; no payment or ordinary merchant operation is enabled until domain control is proven.
 
 ## 2. Authenticate
 
@@ -105,3 +105,13 @@ The option uses a TRC-20 transfer binding profile and the TRON solidified-block 
 
 
 API key expiry: when creating a key through POST /api/v1/merchants/me/api-keys, include `expires_in_seconds` (60–31536000). The response includes `expires_at`. Omit the field only when a non-expiring key is intentionally required.
+
+
+## 2. Verify merchant domain ownership
+
+1. Call `POST /api/v1/merchants/me/identity-challenges` with the initial Bearer API key.
+2. Publish the returned `txt_value` as a DNS TXT record at the exact `txt_name`. The challenge expires after 15 minutes.
+3. Call `POST /api/v1/merchants/me/identity-challenges/{challenge_id}/verify`.
+4. On a matching DNS TXT answer, the API records `identity_status=VERIFIED` and activates the merchant.
+
+Only the SHA-256 hash of the random challenge token is stored. A new challenge supersedes earlier pending challenges. DNS proof establishes control of the DNS zone at verification time; it is not legal-entity/KYB verification and does not prove ongoing control. HTTPS well-known proof and periodic revalidation remain future work.
