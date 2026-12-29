@@ -218,6 +218,9 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         fetched_receipt = client.get(f"/api/v1/receipts/{receipt_id}", headers=auth)
         assert fetched_receipt.status_code == 200
         assert fetched_receipt.json()["receipt_id"] == receipt_id
+        assert fetched_receipt.json()["content_hash"]["algorithm"] == "SHA-256"
+        assert fetched_receipt.json()["issuer_signature"]["algorithm"] == "Ed25519"
+        assert fetched_receipt.json()["issuer_key_status_evidence"]["authority_status"] == "UNVERIFIED"
 
         third_party = client.post(
             "/api/v1/receipts/verify",
@@ -225,6 +228,11 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         )
         assert third_party.status_code == 200
         assert third_party.json()["status"] == "INDETERMINATE"
+        issuer_check = next(
+            check for check in third_party.json()["checks"]
+            if check["check"] == "receipt_issuer_signature"
+        )
+        assert issuer_check["status"] == "PASSED"
 
         new_key = client.post(
             "/api/v1/merchants/me/api-keys",
