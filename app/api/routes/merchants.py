@@ -18,10 +18,10 @@ from app.schemas.merchant import (
     MerchantRead,
     MerchantStatusUpdate,
     IdentityChallengeCreated,
-    IdentityChallengeStatus,
+    IdentityChallengeStatus,\n    IdentityChallengeVerify,
 )
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
-from app.services.merchant_identity import create_dns_challenge, verify_dns_challenge
+from app.services.merchant_identity import (\n    challenge_value_matches,\n    create_dns_challenge,\n    verify_dns_challenge,\n    verify_https_challenge,\n)
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
 
@@ -208,26 +208,33 @@ def verify_identity_challenge(
     )
     if challenge is None:
         raise HTTPException(status_code=404, detail={"code": "IDENTITY_CHALLENGE_NOT_FOUND"})
-    if not verify_dns_challenge(db, challenge):
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "DNS_IDENTITY_PROOF_NOT_FOUND",
-                "message": "The expected DNS TXT proof is not present or the challenge has expired.",
-            },
-        )
-    current.identity_status = "VERIFIED"
-    current.status = "ACTIVE"
-    db.add(current)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(status_code=409, detail={"code": "MERCHANT_DOMAIN_ALREADY_CLAIMED"}) from exc
+    if not challenge_value_matches(challenge, payload.challenge_value):
+        raise HTTPException(status_code=422, detail={"code": "IDENTITY_CHALLENGE_VALUE_MISMATCH"})
+    domain = current.merchant_id.removeprefix("dns:")
+    dns_ok = verify_dns_challenge(challenge, payload.challenge_value)
+    https_ok = await verify_https_challenge(
+        domain, current.merchant_id, str(challenge.id), payload.challenge_value, challenge.expires_at
+    )
+    now = datetime.now(timezone.utc)
+    if dns_ok:
+        challenge.dns_verified_at = now
+    if https_ok:
+        challenge.https_verified_at = now
+    if dns_ok and https_ok:
+        challenge.status = "VERIFIED"
+        challenge.verified_at = now
+        current.identity_status = "DOMAIN_CONTROL_VERIFIED"
+        db.add(current)
+    db.add(challenge)
+    db.commit()
     db.refresh(challenge)
     return IdentityChallengeStatus(
         challenge_id=challenge.id,
         status=challenge.status,
+        identity_status=current.identity_status,
+        merchant_status=current.status,
+        dns_verified_at=challenge.dns_verified_at,
+        https_verified_at=challenge.https_verified_at,
         verified_at=challenge.verified_at,
         expires_at=challenge.expires_at,
     )
