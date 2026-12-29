@@ -11,7 +11,7 @@ from app.db.session import Base
 class PaymentIntent(Base):
     __tablename__ = "payment_intents"
     __table_args__ = (
-        Index("ix_payment_intents_merchant_order", "merchant_pk", "order_reference"),
+        Index("uq_payment_intents_merchant_order", "merchant_pk", "order_reference", unique=True),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
