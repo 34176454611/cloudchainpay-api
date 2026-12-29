@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_merchant, require_scope
+from app.api.deps import require_scope
 from app.db.session import get_db
 from app.models.api_key import ApiKey
 from app.models.merchant import Merchant

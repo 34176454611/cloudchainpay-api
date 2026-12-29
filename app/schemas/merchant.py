@@ -69,3 +69,7 @@ class MerchantRead(BaseModel):
     identity_status: str
     signing_key_id: str
     created_at: datetime
+
+
+class ApiKeyCreate(BaseModel):
+    scopes: list[str] = Field(default_factory=list, max_length=16)
