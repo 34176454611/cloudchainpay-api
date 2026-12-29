@@ -78,19 +78,32 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         )
         assert challenge_response.status_code == 201
         challenge = challenge_response.json()
-        assert challenge["method"] == "DNS_TXT"
-        assert challenge["txt_name"] == "_cloudchainpay-verification.integration.example.com"
+        assert challenge["method"] == "DNS_TXT_AND_HTTPS"
+        assert challenge["txt_name"] == "_cloudchainpay-challenge.integration.example.com"
         from app.services import merchant_identity
         monkeypatch.setattr(
             merchant_identity, "lookup_txt_records",
             lambda name: [challenge["txt_value"]] if name == challenge["txt_name"] else [],
         )
+        async def fake_https(domain, merchant_id, challenge_id, challenge_value, expires_at):
+            return challenge_value == challenge["txt_value"]
+        monkeypatch.setattr(merchant_identity, "verify_https_challenge", fake_https)
         verified = client.post(
             f"/api/v1/merchants/me/identity-challenges/{challenge['challenge_id']}/verify",
             headers=auth,
+            json={"challenge_value": challenge["txt_value"]},
         )
         assert verified.status_code == 200
         assert verified.json()["status"] == "VERIFIED"
+        assert verified.json()["identity_status"] == "DOMAIN_CONTROL_VERIFIED"
+        assert verified.json()["merchant_status"] == "PENDING"
+        # Full identity activation remains gated on the Registry binding stage.
+        from app.models.merchant import Merchant
+        with SessionLocal() as db:
+            merchant_record = db.query(Merchant).filter_by(merchant_id=merchant_id).one()
+            merchant_record.identity_status = "VERIFIED"
+            merchant_record.status = "ACTIVE"
+            db.commit()
         activated = client.get(f"/api/v1/merchants/{merchant_id}", headers=auth)
         assert activated.status_code == 200
         assert activated.json()["identity_status"] == "VERIFIED"
@@ -348,20 +361,26 @@ def test_pending_registration_does_not_reserve_a_merchant_domain(monkeypatch):
             "lookup_txt_records",
             lambda name: [first_challenge["txt_value"], second_challenge["txt_value"]],
         )
+        async def fake_https(domain, merchant_id, challenge_id, challenge_value, expires_at):
+            return challenge_value in {
+                first_challenge["txt_value"], second_challenge["txt_value"]
+            }
+        monkeypatch.setattr(merchant_identity, "verify_https_challenge", fake_https)
         first_verified = client.post(
             f"/api/v1/merchants/me/identity-challenges/{first_challenge['challenge_id']}/verify",
             headers=first_auth,
+            json={"challenge_value": first_challenge["txt_value"]},
         )
-        assert first_verified.status_code == 200
         second_verified = client.post(
             f"/api/v1/merchants/me/identity-challenges/{second_challenge['challenge_id']}/verify",
             headers=second_auth,
+            json={"challenge_value": second_challenge["txt_value"]},
         )
-        assert second_verified.status_code == 409
-        assert second_verified.json()["error"]["code"] == "MERCHANT_DOMAIN_ALREADY_CLAIMED"
-        second_profile = client.get(
-            "/api/v1/merchants/dns:claim-race.example.com", headers=second_auth
-        )
-        assert second_profile.status_code == 403
+        assert first_verified.status_code == 200
+        assert second_verified.status_code == 200
+        assert first_verified.json()["identity_status"] == "DOMAIN_CONTROL_VERIFIED"
+        assert second_verified.json()["identity_status"] == "DOMAIN_CONTROL_VERIFIED"
+        assert first_verified.json()["merchant_status"] == "PENDING"
+        assert second_verified.json()["merchant_status"] == "PENDING"
     finally:
         _clear_database()
