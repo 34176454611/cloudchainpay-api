@@ -28,9 +28,10 @@ async def verify_payment_option(option: dict, transaction_id: str, event_index: 
         )
     elif option["chain_ref"] == "tron:728126428" and asset["asset_standard"] == "trc20":
         urls = [item.strip() for item in settings.tron_rpc_urls.split(",") if item.strip()]
+        tron_transaction_id = transaction_id[2:] if transaction_id.startswith("0x") else transaction_id
         observation = await observe_trc20_transfer(
             urls, chain, asset, option["recipient"], option["amount_base_units"],
-            transaction_id, event_index,
+            tron_transaction_id, event_index,
         )
     else:
         return {"status": "INDETERMINATE", "reason_code": "UNSUPPORTED_CHAIN_ASSET_COMBINATION"}

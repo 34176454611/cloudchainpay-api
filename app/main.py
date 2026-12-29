@@ -62,6 +62,10 @@ async def request_context_and_rate_limit(request: Request, call_next):
                     },
                 )
             events.append(now)
+            if len(_rate_events) > 10000:
+                stale_keys = [key for key, values in _rate_events.items() if not values]
+                for key in stale_keys:
+                    _rate_events.pop(key, None)
 
     response = await call_next(request)
     response.headers[settings.request_id_header] = request_id
