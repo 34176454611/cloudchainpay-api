@@ -19,6 +19,8 @@ class MerchantIdentityChallenge(Base):
     txt_name: Mapped[str] = mapped_column(String(260), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="PENDING")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    dns_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    https_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

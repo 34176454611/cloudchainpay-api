@@ -84,13 +84,22 @@ class IdentityChallengeCreated(BaseModel):
     challenge_id: uuid.UUID
     method: str
     txt_name: str
+    https_url: str
     txt_value: str
     expires_at: datetime
     instructions: str
 
 
+class IdentityChallengeVerify(BaseModel):
+    challenge_value: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class IdentityChallengeStatus(BaseModel):
     challenge_id: uuid.UUID
     status: str
+    identity_status: str
+    merchant_status: str
+    dns_verified_at: datetime | None
+    https_verified_at: datetime | None
     verified_at: datetime | None
     expires_at: datetime

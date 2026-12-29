@@ -1,27 +1,32 @@
 import hashlib
+import ipaddress
+import json
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
+import dns.exception
 import dns.resolver
+import httpx
 from sqlalchemy.orm import Session
 
 from app.models.merchant_identity_challenge import MerchantIdentityChallenge
 
 CHALLENGE_TTL_SECONDS = 900
-TXT_PREFIX = "cloudchainpay-verification="
+HTTPS_CHALLENGE_PATH = "/.well-known/cloudchainpay-challenge"
 
 
 def create_dns_challenge(db: Session, merchant_pk, domain: str):
     now = datetime.now(timezone.utc)
-    token = secrets.token_urlsafe(32)
-    txt_name = f"_cloudchainpay-verification.{domain}"
+    challenge_value = secrets.token_hex(32)
+    txt_name = f"_cloudchainpay-challenge.{domain}"
     db.query(MerchantIdentityChallenge).filter(
         MerchantIdentityChallenge.merchant_pk == merchant_pk,
         MerchantIdentityChallenge.status == "PENDING",
     ).update({"status": "SUPERSEDED"})
     challenge = MerchantIdentityChallenge(
         merchant_pk=merchant_pk,
-        token_hash=hashlib.sha256(token.encode("ascii")).hexdigest(),
+        token_hash=hashlib.sha256(challenge_value.encode("ascii")).hexdigest(),
         txt_name=txt_name,
         status="PENDING",
         expires_at=now + timedelta(seconds=CHALLENGE_TTL_SECONDS),
@@ -29,7 +34,7 @@ def create_dns_challenge(db: Session, merchant_pk, domain: str):
     db.add(challenge)
     db.commit()
     db.refresh(challenge)
-    return challenge, TXT_PREFIX + token
+    return challenge, challenge_value
 
 
 def lookup_txt_records(txt_name: str) -> list[str]:
@@ -37,25 +42,79 @@ def lookup_txt_records(txt_name: str) -> list[str]:
     return [b"".join(answer.strings).decode("utf-8") for answer in answers]
 
 
-def verify_dns_challenge(db: Session, challenge: MerchantIdentityChallenge) -> bool:
-    now = datetime.now(timezone.utc)
-    if challenge.status != "PENDING" or challenge.expires_at <= now:
+def verify_dns_challenge(challenge: MerchantIdentityChallenge, challenge_value: str) -> bool:
+    if challenge.status != "PENDING" or challenge.expires_at <= datetime.now(timezone.utc):
+        return False
+    supplied_hash = hashlib.sha256(challenge_value.encode("ascii")).hexdigest()
+    if not secrets.compare_digest(supplied_hash, challenge.token_hash):
         return False
     try:
-        records = lookup_txt_records(challenge.txt_name)
+        return challenge_value in lookup_txt_records(challenge.txt_name)
     except (
         dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers,
         dns.exception.Timeout, OSError, UnicodeDecodeError,
     ):
         return False
-    for record in records:
-        if not record.startswith(TXT_PREFIX):
+
+
+def _resolve_public_addresses(domain: str) -> set[str]:
+    addresses = set()
+    for record_type in ("A", "AAAA"):
+        try:
+            answers = dns.resolver.resolve(domain, record_type, lifetime=3.0)
+        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
             continue
-        supplied = record[len(TXT_PREFIX):]
-        supplied_hash = hashlib.sha256(supplied.encode("ascii", errors="ignore")).hexdigest()
-        if secrets.compare_digest(supplied_hash, challenge.token_hash):
-            challenge.status = "VERIFIED"
-            challenge.verified_at = now
-            db.add(challenge)
-            return True
-    return False
+        for answer in answers:
+            address = ipaddress.ip_address(answer.to_text())
+            if not address.is_global:
+                return set()
+            addresses.add(str(address))
+    return addresses
+
+
+async def verify_https_challenge(
+    domain: str,
+    merchant_id: str,
+    challenge_id: str,
+    challenge_value: str,
+    expires_at: datetime,
+) -> bool:
+    allowed_addresses = _resolve_public_addresses(domain)
+    if not allowed_addresses:
+        return False
+    url = f"https://{domain}{HTTPS_CHALLENGE_PATH}"
+    expected = {
+        "protocol": "cloudchainpay",
+        "protocol_version": "0.1",
+        "merchant_id": merchant_id,
+        "challenge": challenge_value,
+        "challenge_expires_at": expires_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "registration_context": challenge_id,
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=5.0, verify=True, follow_redirects=False, trust_env=False
+        ) as client:
+            async with client.stream("GET", url) as response:
+                if response.status_code != 200:
+                    return False
+                stream = response.extensions.get("network_stream")
+                if stream is None:
+                    return False
+                server_address = stream.get_extra_info("server_addr")
+                if not server_address:
+                    return False
+                peer_ip = ipaddress.ip_address(server_address[0])
+                if str(peer_ip) not in allowed_addresses:
+                    return False
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(body) + len(chunk) > 16384:
+                        return False
+                    body.extend(chunk)
+                document = json.loads(body.decode("utf-8"))
+                return isinstance(document, dict) and all(
+                    document.get(key) == value for key, value in expected.items()
+                )
+    except (httpx.HTTPError, ValueError, TypeError, json.JSONDecodeError, OSError):
+        return False
