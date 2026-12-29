@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_scope
+from app.api.request_utils import read_limited_body
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.merchant import Merchant
@@ -57,9 +58,7 @@ def _transaction_id_valid(chain_ref: str, transaction_id: str) -> bool:
     },
 )
 async def verify_receipt(request: Request):
-    raw_body = await request.body()
-    if len(raw_body) > 2 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail={"code": "RECEIPT_TOO_LARGE"})
+    raw_body = await read_limited_body(request, 2 * 1024 * 1024, "RECEIPT_TOO_LARGE")
 
     def reject_duplicate_pairs(pairs):
         parsed = {}
