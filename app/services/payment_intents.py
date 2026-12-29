@@ -5,6 +5,8 @@ import unicodedata
 from datetime import datetime, timezone
 
 import rfc8785
+
+from app.profiles.catalog import validate_payment_option_profiles
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
@@ -164,6 +166,7 @@ def validate_intent(intent: dict, expected_merchant_id: str, expected_key_id: st
         decimals = asset["decimals"]
         _require(isinstance(decimals, int) and not isinstance(decimals, bool) and 0 <= decimals <= 255,
                  "asset decimals must be an integer from 0 through 255")
+        validate_payment_option_profiles(option)
         commitment = option["recipient_commitment"]
         _require(isinstance(commitment, str)
                  and re.fullmatch(r"[0-9a-f]{64}", commitment) is not None

@@ -5,7 +5,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from app.services.payment_intents import (
+from app.profiles.catalog import load_catalog, profile_content_hash\nfrom app.services.payment_intents import (
     compute_intent_hash,
     derive_payment_id,
     derive_recipient_commitment,
@@ -40,12 +40,12 @@ def make_envelope():
             "chain_profile_ref": {
                 "profile_id": "chain.ethereum.mainnet",
                 "profile_version": "0.1.0",
-                "profile_hash": "a" * 64,
+                "profile_hash": profile_content_hash(load_catalog()["eip155.ethereum-mainnet"], "chain"),
             },
             "asset_ref": {
                 "profile_id": "asset.ethereum.usdt",
                 "profile_version": "0.1.0",
-                "profile_hash": "b" * 64,
+                "profile_hash": profile_content_hash(load_catalog()["asset.usdt.ethereum"], "asset"),
                 "standard": "erc20",
                 "identifier": "0xdac17f958d2ee523a2206206994597c13d831ec7",
                 "decimals": 6,
@@ -92,6 +92,13 @@ def test_payment_id_cannot_be_replaced_by_arbitrary_value():
     intent["payment_id"] = "ccp1_" + "0" * 64
     with pytest.raises(ValueError):
         validate_intent(intent, merchant_id, key_id)
+
+
+def test_candidate_profiles_are_explicitly_not_production_frozen():
+    chain = load_catalog()["eip155.ethereum-mainnet"]
+    asset = load_catalog()["asset.usdt.ethereum"]
+    assert chain["status"] == "candidate"
+    assert asset["status"] == "candidate"
 
 
 def test_recipient_commitment_is_chain_scoped():
