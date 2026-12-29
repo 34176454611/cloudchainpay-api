@@ -223,7 +223,7 @@ def test_public_receipt_verifier_checks_integrity_and_returns_indeterminate():
     response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})
     assert response.status_code == 200
     assert response.json()["status"] == "INDETERMINATE"
-    assert response.json()["verifier_capability"] == "PARTIAL_RECEIPT_INTEGRITY_AND_SIGNATURE"
+    assert response.json()["verifier_capability"] == "PARTIAL_RECEIPT_INTEGRITY_SIGNATURE_AND_CHAIN_OBSERVATION"
 
 
 def test_public_receipt_verifier_rejects_tampered_signature():

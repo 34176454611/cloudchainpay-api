@@ -16,6 +16,7 @@ from app.profiles.catalog import validate_payment_option_profiles
 from app.schemas.receipt import ReceiptCreateRequest, ReceiptCreated, ReceiptVerifyRequest
 from app.services.payment_intents import validate_intent, verify_intent_signature
 from app.services.receipts import build_preliminary_receipt, validate_manifest
+from app.services.verification import verify_payment_option
 
 router = APIRouter(prefix="/receipts", tags=["receipts"])
 
@@ -156,6 +157,9 @@ async def verify_receipt(request: Request):
             "checks": [{"check": "receipt_integrity_and_signature", "status": "FAILED", "reason": str(exc)}],
         }
 
+    chain_report = await verify_payment_option(
+        option, settlement["transaction_id"], settlement["event_index"]
+    )
     checks = [
         {"check": "receipt_integrity_and_signature", "status": "PASSED"},
         {"check": "payment_id_derivation", "status": "PASSED"},
@@ -165,8 +169,8 @@ async def verify_receipt(request: Request):
          "profile_status": asset.get("status")},
         {"check": "merchant_identity", "status": "INDETERMINATE",
          "reason": "Embedded key reference is not a domain identity proof."},
-        {"check": "blockchain_transfer", "status": "NOT_PERFORMED",
-         "reason": "No independent RPC evidence package is present."},
+        {"check": "blockchain_transfer", "status": chain_report["status"],
+         "report": chain_report},
         {"check": "registry_claim", "status": "NOT_PERFORMED",
          "reason": "Registry is not deployed."},
         {"check": "finality", "status": "NOT_PERFORMED",
@@ -175,7 +179,7 @@ async def verify_receipt(request: Request):
     return {
         "status": "INDETERMINATE",
         "verification_policy": "cloudchainpay-mvp-v0.1",
-        "verifier_capability": "PARTIAL_RECEIPT_INTEGRITY_AND_SIGNATURE",
+        "verifier_capability": "PARTIAL_RECEIPT_INTEGRITY_SIGNATURE_AND_CHAIN_OBSERVATION",
         "checks": checks,
         "limitations": [
             "Cryptographic validity of the embedded Intent does not prove merchant domain ownership.",
