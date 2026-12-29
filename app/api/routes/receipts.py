@@ -227,6 +227,7 @@ def create_receipt(
             option,
             payload.transaction_id,
             payload.event_index,
+            intent_record.last_verification_report,
         )
         document["receipt_id"] = str(receipt_id)
     except ValueError as exc:

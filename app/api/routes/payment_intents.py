@@ -33,6 +33,7 @@ def _serialize(record: PaymentIntent) -> PaymentIntentRead:
         order_reference=record.order_reference,
         intent_hash=record.intent_hash,
         status=record.status,
+        verification_status=record.verification_status,
         issued_at=intent["issued_at"],
         expires_at=intent["expires_at"],
         envelope=record.envelope,
@@ -103,6 +104,7 @@ async def create_payment_intent(
         payment_id=record.payment_id,
         intent_hash=record.intent_hash,
         status=record.status,
+        verification_status=record.verification_status,
         created_at=record.created_at.isoformat(),
     )
 
@@ -138,7 +140,12 @@ def get_payment_intent_status(
     )
     if record is None:
         raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
-    return {"payment_id": record.payment_id, "status": record.status}
+    return {
+        "payment_id": record.payment_id,
+        "intent_status": record.status,
+        "verification_status": record.verification_status,
+        "payment_status": "PAID" if record.verification_status == "VERIFIED" else "UNCONFIRMED",
+    }
 
 
 
@@ -175,6 +182,10 @@ async def verify_payment(
     if not valid_txid:
         raise HTTPException(status_code=422, detail={"code": "INVALID_TRANSACTION_ID"})
     report = await verify_payment_option(option, payload.transaction_id, payload.event_index)
+    record.verification_status = report["status"]
+    record.last_verification_report = report
+    db.add(record)
+    db.commit()
     return {
         "payment_id": payment_id,
         "option_id": payload.option_id,

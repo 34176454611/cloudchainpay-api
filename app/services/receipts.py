@@ -30,6 +30,7 @@ def build_preliminary_receipt(
     option: dict,
     transaction_id: str,
     event_index: int,
+    verification_report: dict | None = None,
 ) -> dict:
     chain, asset = validate_payment_option_profiles(option)
     intent = intent_envelope["intent"]
@@ -108,7 +109,8 @@ def build_preliminary_receipt(
         "verification": [{
             "verifier": "CloudChainPay API",
             "verification_policy": "cloudchainpay-mvp-v0.1",
-            "status": "INDETERMINATE",
+            "status": (verification_report or {}).get("status", "INDETERMINATE"),
+            "report": verification_report,
             "issued_at": now,
             "checks": [
                 {"check": "payment_id_derivation", "status": "PASSED"},

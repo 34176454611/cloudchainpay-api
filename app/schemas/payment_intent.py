@@ -14,6 +14,7 @@ class PaymentIntentCreated(BaseModel):
     payment_id: str
     intent_hash: str
     status: str
+    verification_status: str
     created_at: str
 
 
@@ -23,6 +24,7 @@ class PaymentIntentRead(BaseModel):
     order_reference: str
     intent_hash: str
     status: str
+    verification_status: str
     issued_at: str
     expires_at: str
     envelope: dict

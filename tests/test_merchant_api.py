@@ -139,6 +139,12 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle():
         assert chain_result.status_code == 200
         assert chain_result.json()["status"] == "INDETERMINATE"
         assert chain_result.json()["report"]["reason_code"] == "PROFILE_NOT_FROZEN"
+        payment_status = client.get(
+            f"/api/v1/payments/{payment_id}/status", headers=auth
+        )
+        assert payment_status.status_code == 200
+        assert payment_status.json()["verification_status"] == "INDETERMINATE"
+        assert payment_status.json()["payment_status"] == "UNCONFIRMED"
 
         receipt_result = client.post(
             f"/api/v1/receipts/payments/{payment_id}",

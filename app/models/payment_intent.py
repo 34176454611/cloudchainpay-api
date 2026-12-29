@@ -23,6 +23,10 @@ class PaymentIntent(Base):
     intent_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     envelope: Mapped[dict] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="CREATED")
+    verification_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="NOT_CHECKED", server_default="NOT_CHECKED"
+    )
+    last_verification_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
