@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     database_url: str = "postgresql+psycopg://cloudchainpay:cloudchainpay@localhost:5432/cloudchainpay"
     request_id_header: str = "X-Request-ID"
+    ethereum_rpc_urls: str = ""
+    tron_rpc_urls: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
