@@ -54,3 +54,19 @@ A transaction receipt or decoded transfer event supplied by a caller is not inde
 - Protocol Registry deployment or Registry security claims.
 - Claiming complete independent verification where evidence acquisition, source assurance, profile freeze, or finality checks are incomplete.
 - Treating API/database state as on-chain proof.
+
+
+## Implemented MVP controls and current limitations
+
+- Merchant API keys are generated with cryptographically secure randomness. Only a SHA-256 digest and non-secret prefix are persisted. The raw key is returned once at creation.
+- API key scopes are enforced on merchant, Payment Intent, verification, and Receipt routes. Keys can be listed, created, and revoked by a key with api_key:manage.
+- Merchant signing private keys are never requested. Registration accepts a canonical Base64 Ed25519 public key. Merchant domain identity remains UNVERIFIED.
+- Payment Intent requests reject duplicate JSON object keys, unknown protocol fields, floating-point values, unsafe integers, malformed nonces, invalid Payment IDs, invalid profile hashes, and invalid Ed25519 signatures.
+- Payment Intent canonicalization and hashing use RFC 8785 JCS and explicit domain separation.
+- Candidate Chain/Asset Profiles are not eligible for production verification. The verification service returns INDETERMINATE before querying RPC when a required profile is not frozen.
+- EVM and TRON adapters are read-only. They require two configured endpoints, compare observations, and report source independence as UNASSESSED. Matching RPC responses alone cannot produce VERIFIED.
+- Receipt manifests bind the signed Intent, merchant signature, and submitted settlement locator. The settlement locator remains explicitly UNVERIFIED until independent chain evidence is acquired.
+- The public Receipt verifier validates receipt structure, embedded Intent signature, Payment ID, profile references, and manifest integrity. It does not yet independently validate domain ownership, Registry state, or chain finality.
+- Registry claims are marked UNAVAILABLE. No Registry contract address or claim is fabricated.
+- Request IDs, unified error responses, response no-store headers, and a process-local per-IP rate limiter are implemented. The limiter is not distributed and must be replaced or fronted by a shared gateway policy for multi-worker production.
+- Docker applies Alembic migrations before starting the API. Production DNS, TLS, hosting, monitoring, secret management, and live RPC credentials are not configured by this repository workflow.
