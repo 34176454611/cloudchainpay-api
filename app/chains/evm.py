@@ -108,7 +108,9 @@ async def observe_erc20_transfer(urls: list[str], chain: dict, asset: dict, reci
     if any(isinstance(item, Exception) for item in observations):
         return {"status": "INDETERMINATE", "reason_code": "RPC_SOURCE_ERROR"}
     first, second = observations
-    if first != second:
+    comparable_first = {key: value for key, value in first.items() if key != "source_host"}
+    comparable_second = {key: value for key, value in second.items() if key != "source_host"}
+    if comparable_first != comparable_second:
         return {
             "status": "INDETERMINATE",
             "reason_code": "RPC_SOURCES_DISAGREE",

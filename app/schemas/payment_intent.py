@@ -26,3 +26,11 @@ class PaymentIntentRead(BaseModel):
     issued_at: str
     expires_at: str
     envelope: dict
+
+
+class PaymentVerificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    option_id: str = Field(min_length=1, max_length=128)
+    transaction_id: str = Field(min_length=1, max_length=128)
+    event_index: int = Field(ge=0)

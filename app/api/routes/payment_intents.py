@@ -11,9 +11,11 @@ from app.models.merchant import Merchant
 from app.models.payment_intent import PaymentIntent
 from app.schemas.payment_intent import (
     PaymentIntentCreated,
+    PaymentVerificationRequest,
     PaymentIntentEnvelope,
     PaymentIntentRead,
 )
+from app.services.verification import verify_payment_option
 from app.services.payment_intents import (
     parse_timestamp,
     validate_intent,
@@ -137,3 +139,49 @@ def get_payment_intent_status(
     if record is None:
         raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
     return {"payment_id": record.payment_id, "status": record.status}
+
+
+
+@router.post("/{payment_id}/verify")
+async def verify_payment(
+    payment_id: str,
+    payload: PaymentVerificationRequest,
+    merchant: Merchant = Depends(require_scope("payment_intent:verify")),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(PaymentIntent).where(
+            PaymentIntent.payment_id == payment_id,
+            PaymentIntent.merchant_pk == merchant.id,
+        )
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
+    option = next(
+        (item for item in record.envelope["intent"]["payment_options"]
+         if item["option_id"] == payload.option_id),
+        None,
+    )
+    if option is None:
+        raise HTTPException(status_code=422, detail={"code": "PAYMENT_OPTION_NOT_FOUND"})
+    if option["chain_ref"] == "eip155:1":
+        valid_txid = len(payload.transaction_id) == 66 and payload.transaction_id.startswith("0x")
+        valid_txid = valid_txid and all(c in "0123456789abcdefABCDEF" for c in payload.transaction_id[2:])
+    elif option["chain_ref"] == "tron:728126428":
+        txid = payload.transaction_id[2:] if payload.transaction_id.startswith("0x") else payload.transaction_id
+        valid_txid = len(txid) == 64 and all(c in "0123456789abcdefABCDEF" for c in txid)
+    else:
+        valid_txid = False
+    if not valid_txid:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_TRANSACTION_ID"})
+    report = await verify_payment_option(option, payload.transaction_id, payload.event_index)
+    return {
+        "payment_id": payment_id,
+        "option_id": payload.option_id,
+        "transaction_id": payload.transaction_id,
+        "event_index": payload.event_index,
+        "status": report["status"],
+        "verification_policy": "cloudchainpay-mvp-v0.1",
+        "verifier_capability": "CHAIN_OBSERVATION_WITH_PROFILE_AND_SOURCE_GATES",
+        "report": report,
+    }

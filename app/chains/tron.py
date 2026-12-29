@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import re
 from urllib.parse import urlsplit
 
 import httpx
@@ -59,7 +60,11 @@ async def _observe_one(base_url: str, chain: dict, asset: dict, recipient: str,
         log = logs[event_index]
         topics = [item.lower().removeprefix("0x") for item in log.get("topics", [])]
         expected_contract = decode_base58check(asset["asset_identifier"])
-        expected_recipient = decode_base58check(recipient)
+        expected_recipient = (
+            decode_base58check(recipient)
+            if not re.fullmatch(r"(?:0x)?[0-9a-fA-F]{40,42}", recipient)
+            else _canonical_hex_address(recipient)
+        )
         contract_hex = log.get("address", "").lower().removeprefix("0x")
         if contract_hex != expected_contract.hex():
             return {"status": "REJECTED", "reason_code": "ASSET_CONTRACT_MISMATCH"}
@@ -95,7 +100,9 @@ async def observe_trc20_transfer(urls: list[str], chain: dict, asset: dict, reci
     if any(isinstance(item, Exception) for item in observations):
         return {"status": "INDETERMINATE", "reason_code": "RPC_SOURCE_ERROR"}
     first, second = observations
-    if first != second:
+    comparable_first = {key: value for key, value in first.items() if key != "source_host"}
+    comparable_second = {key: value for key, value in second.items() if key != "source_host"}
+    if comparable_first != comparable_second:
         return {
             "status": "INDETERMINATE",
             "reason_code": "RPC_SOURCES_DISAGREE",
