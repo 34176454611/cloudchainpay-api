@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_merchant
+from app.api.deps import get_current_merchant, require_scope
 from app.db.session import get_db
 from app.models.api_key import ApiKey
 from app.models.merchant import Merchant
@@ -47,9 +47,7 @@ def create_merchant(payload: MerchantCreate, db: Session = Depends(get_db)):
         db.refresh(merchant)
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=409, detail={"code": "MERCHANT_ALREADY_EXISTS"}
-        ) from exc
+        raise HTTPException(status_code=409, detail={"code": "MERCHANT_ALREADY_EXISTS"}) from exc
 
     return MerchantCreated(
         merchant_id=merchant.merchant_id,
@@ -68,26 +66,74 @@ def create_merchant(payload: MerchantCreate, db: Session = Depends(get_db)):
 @router.get("/{merchant_id}", response_model=MerchantRead)
 def get_merchant(
     merchant_id: str,
-    current: Merchant = Depends(get_current_merchant),
-    db: Session = Depends(get_db),
+    current: Merchant = Depends(require_scope("merchant:read")),
 ):
     if current.merchant_id != merchant_id:
         raise HTTPException(status_code=403, detail={"code": "MERCHANT_SCOPE_VIOLATION"})
     return current
 
 
+@router.post("/me/api-keys", status_code=201)
+def create_api_key(
+    scopes: list[str] | None = None,
+    current: Merchant = Depends(require_scope("api_key:manage")),
+    db: Session = Depends(get_db),
+):
+    allowed = set(DEFAULT_SCOPES)
+    requested = set(scopes or DEFAULT_SCOPES)
+    if not requested or not requested.issubset(allowed):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_API_KEY_SCOPES"})
+    raw_key, prefix, digest = generate_api_key()
+    record = ApiKey(
+        merchant_pk=current.id,
+        key_prefix=prefix,
+        key_hash=digest,
+        scopes=sorted(requested),
+        status="ACTIVE",
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {
+        "api_key_id": str(record.id),
+        "api_key": raw_key,
+        "api_key_prefix": record.key_prefix,
+        "scopes": record.scopes,
+        "created_at": record.created_at.isoformat(),
+    }
+
+
+@router.get("/me/api-keys")
+def list_api_keys(
+    current: Merchant = Depends(require_scope("api_key:manage")),
+    db: Session = Depends(get_db),
+):
+    records = db.scalars(
+        select(ApiKey).where(ApiKey.merchant_pk == current.id).order_by(ApiKey.created_at.desc())
+    ).all()
+    return [
+        {
+            "api_key_id": str(item.id),
+            "api_key_prefix": item.key_prefix,
+            "scopes": item.scopes,
+            "status": item.status,
+            "created_at": item.created_at.isoformat(),
+            "expires_at": item.expires_at.isoformat() if item.expires_at else None,
+            "revoked_at": item.revoked_at.isoformat() if item.revoked_at else None,
+            "last_used_at": item.last_used_at.isoformat() if item.last_used_at else None,
+        }
+        for item in records
+    ]
+
 
 @router.delete("/me/api-keys/{api_key_id}", status_code=204)
 def revoke_api_key(
     api_key_id: uuid.UUID,
-    current: Merchant = Depends(get_current_merchant),
+    current: Merchant = Depends(require_scope("api_key:manage")),
     db: Session = Depends(get_db),
 ):
     api_key = db.scalar(
-        select(ApiKey).where(
-            ApiKey.id == api_key_id,
-            ApiKey.merchant_pk == current.id,
-        )
+        select(ApiKey).where(ApiKey.id == api_key_id, ApiKey.merchant_pk == current.id)
     )
     if api_key is None:
         raise HTTPException(status_code=404, detail={"code": "API_KEY_NOT_FOUND"})

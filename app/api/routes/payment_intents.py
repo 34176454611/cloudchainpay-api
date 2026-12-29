@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_merchant
+from app.api.deps import require_scope
 from app.db.session import get_db
 from app.models.merchant import Merchant
 from app.models.payment_intent import PaymentIntent
@@ -40,7 +40,7 @@ def _serialize(record: PaymentIntent) -> PaymentIntentRead:
 @router.post("/intents", response_model=PaymentIntentCreated, status_code=201)
 async def create_payment_intent(
     request: Request,
-    merchant: Merchant = Depends(get_current_merchant),
+    merchant: Merchant = Depends(require_scope("payment_intent:create")),
     db: Session = Depends(get_db),
 ):
     try:
@@ -108,7 +108,7 @@ async def create_payment_intent(
 @router.get("/{payment_id}", response_model=PaymentIntentRead)
 def get_payment_intent(
     payment_id: str,
-    merchant: Merchant = Depends(get_current_merchant),
+    merchant: Merchant = Depends(require_scope("payment_intent:read")),
     db: Session = Depends(get_db),
 ):
     record = db.scalar(
