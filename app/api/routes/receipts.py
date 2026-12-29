@@ -20,6 +20,7 @@ from app.schemas.receipt_schema import validate_receipt_schema
 from app.services.payment_intents import validate_intent, verify_intent_signature
 from app.services.receipt_crypto import (
     attach_receipt_issuer_attestation,
+    compute_receipt_content_hash,
     verify_receipt_issuer_attestation,
 )
 from app.services.receipts import build_preliminary_receipt, validate_manifest
@@ -77,20 +78,26 @@ async def verify_receipt(request: Request):
     receipt = payload.receipt
     try:
         validate_receipt_schema(receipt)
-        key_evidence = receipt["issuer_key_status_evidence"]
         issuer_signature = receipt["issuer_signature"]
-        if (
-            key_evidence["issuer_id"] != issuer_signature["issuer_id"]
-            or key_evidence["key_id"] != issuer_signature["key_id"]
-            or key_evidence["algorithm"] != issuer_signature["algorithm"]
-        ):
-            raise ValueError("Receipt Issuer key-status evidence does not match signature envelope")
-        public_key_b64 = key_evidence["public_key"]
-        public_key_raw = base64.b64decode(public_key_b64, validate=True)
-        if len(public_key_raw) != 32 or base64.b64encode(public_key_raw).decode("ascii") != public_key_b64:
-            raise ValueError("Receipt Issuer public key must be canonical Base64 of 32 bytes")
-        if not verify_receipt_issuer_attestation(receipt, public_key_raw):
-            raise ValueError("Receipt Issuer Ed25519 signature is invalid")
+        content_digest = compute_receipt_content_hash(receipt)
+        if receipt["content_hash"]["value"] != content_digest.hex():
+            raise ValueError("Receipt Content Hash does not match canonical receipt content")
+        issuer_signature_status = "INDETERMINATE"
+        key_evidence = receipt.get("issuer_key_status_evidence")
+        if isinstance(key_evidence, dict) and key_evidence.get("public_key"):
+            if (
+                key_evidence.get("issuer_id") != issuer_signature["issuer_id"]
+                or key_evidence.get("key_id") != issuer_signature["key_id"]
+                or key_evidence.get("algorithm") != issuer_signature["algorithm"]
+            ):
+                raise ValueError("Receipt Issuer key-status evidence does not match signature envelope")
+            public_key_b64 = key_evidence["public_key"]
+            public_key_raw = base64.b64decode(public_key_b64, validate=True)
+            if len(public_key_raw) != 32 or base64.b64encode(public_key_raw).decode("ascii") != public_key_b64:
+                raise ValueError("Receipt Issuer public key must be canonical Base64 of 32 bytes")
+            if not verify_receipt_issuer_attestation(receipt, public_key_raw):
+                raise ValueError("Receipt Issuer Ed25519 signature is invalid")
+            issuer_signature_status = "PASSED"
 
         key_ref = receipt["merchant_key_reference"]
         key_id = key_ref["key_id"]
@@ -128,10 +135,8 @@ async def verify_receipt(request: Request):
         chain, asset = validate_payment_option_profiles(option)
 
         binding = receipt["binding"]
-        if settlement["evidence_status"] != "UNVERIFIED":
-            raise ValueError("preliminary receipt must not claim verified settlement evidence")
-        if binding["status"] != "NOT_EVALUATED" or binding["mode"] != "ADDRESS_BINDING":
-            raise ValueError("preliminary receipt must not claim evaluated payment binding")
+        if binding["mode"] != "ADDRESS_BINDING":
+            raise ValueError("unsupported receipt payment binding mode")
         if (
             binding["expected_recipient"] != option["recipient"]
             or binding["expected_asset"] != option["asset_ref"]
@@ -164,7 +169,7 @@ async def verify_receipt(request: Request):
 
     checks = [
         {"check": "receipt_schema_and_content_hash", "status": "PASSED"},
-        {"check": "receipt_issuer_signature", "status": "PASSED"},
+        {"check": "receipt_issuer_signature", "status": issuer_signature_status},
         {"check": "receipt_issuer_authority", "status": "INDETERMINATE",
          "reason": "Embedded issuer public key is not anchored to a trusted issuer registry."},
         {"check": "merchant_intent_signature", "status": "PASSED"},
