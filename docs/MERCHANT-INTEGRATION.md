@@ -138,7 +138,10 @@ Only a SHA-256 hash of the challenge value is stored. New challenges supersede e
 Submit an ordered identity record history to `POST /api/v1/merchants/identity/verify`:
 
     {
-      "records": ["<ordered signed Merchant Identity Record v0.1 objects>"]
+      "records": [
+        {"record_version": "0.1", "...": "<signed record fields>"},
+        {"record_version": "0.1", "...": "<next signed record fields>"}
+      ]
     }
 
 The verifier validates the published JSON Schema, Ed25519 identity-anchor signatures, record hashes, contiguous identity versions, predecessor links, authority epoch transitions, domain-challenge non-reuse, and merchant signing-key lifecycle. Invalid schema, signatures, or history return a structured `REJECTED` report.
