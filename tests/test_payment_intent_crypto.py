@@ -224,6 +224,11 @@ def test_public_receipt_verifier_checks_integrity_and_returns_indeterminate():
     assert response.status_code == 200
     assert response.json()["status"] == "INDETERMINATE"
     assert response.json()["verifier_capability"] == "PARTIAL_RECEIPT_INTEGRITY_SIGNATURE_AND_CHAIN_OBSERVATION"
+    chain_check = next(
+        check for check in response.json()["checks"] if check["check"] == "blockchain_transfer"
+    )
+    assert chain_check["status"] == "INDETERMINATE"
+    assert chain_check["report"]["reason_code"] == "PROFILE_NOT_FROZEN"
 
 
 def test_public_receipt_verifier_rejects_tampered_signature():
