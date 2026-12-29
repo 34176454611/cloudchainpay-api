@@ -1,10 +1,13 @@
+import json
 import uuid
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from jsonschema import Draft202012Validator, ValidationError
 
 from app.api.deps import require_scope
 from app.db.session import get_db
@@ -19,7 +22,7 @@ from app.schemas.merchant import (
     MerchantStatusUpdate,
     IdentityChallengeCreated,
     IdentityChallengeStatus,
-    IdentityChallengeVerify,
+    IdentityChallengeVerify,\n    MerchantIdentityVerifyRequest,
 )
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
 from app.services.merchant_identity import (
@@ -30,6 +33,11 @@ from app.services.merchant_identity import (
 )
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
+IDENTITY_RECORD_SCHEMA = json.loads(
+    (Path(__file__).resolve().parents[2] / "schemas" / "merchant-identity-record.schema.json")
+    .read_text(encoding="utf-8")
+)
+IDENTITY_RECORD_VALIDATOR = Draft202012Validator(IDENTITY_RECORD_SCHEMA)
 
 
 @router.post("", response_model=MerchantCreated, status_code=201)
@@ -246,3 +254,50 @@ async def verify_identity_challenge(
         verified_at=challenge.verified_at,
         expires_at=challenge.expires_at,
     )
+
+
+@router.post("/identity/verify")
+def verify_merchant_identity_history(payload: MerchantIdentityVerifyRequest):
+    try:
+        for record in payload.records:
+            IDENTITY_RECORD_VALIDATOR.validate(record)
+        history = validate_identity_record_chain(payload.records)
+    except ValidationError as exc:
+        return {
+            "status": "REJECTED",
+            "reason_code": "IDENTITY_RECORD_SCHEMA_INVALID",
+            "message": exc.message,
+        }
+    except (ValueError, TypeError, KeyError) as exc:
+        return {
+            "status": "REJECTED",
+            "reason_code": "IDENTITY_RECORD_CRYPTOGRAPHIC_OR_HISTORY_INVALID",
+            "message": str(exc),
+        }
+    return {
+        "status": "INDETERMINATE",
+        "merchant_id": history["merchant_id"],
+        "identity_version": history["identity_version"],
+        "identity_record_hash": history["identity_record_hash"],
+        "expected_registry_event_type": history["expected_registry_event_type"],
+        "checks": [
+            {"check": "identity_record_schema", "status": "PASSED"},
+            {"check": "identity_anchor_signature_and_history", "status": "PASSED"},
+            {
+                "check": "domain_control_evidence",
+                "status": "NOT_VERIFIED",
+                "reason": "Evidence references are present but DNS TXT and HTTPS observations are not independently reacquired here.",
+            },
+            {
+                "check": "registry_event_and_finality",
+                "status": "NOT_VERIFIED",
+                "reason": "No production Registry deployment or finalized event evidence is configured.",
+            },
+            {
+                "check": "identity_anchor_trust_bootstrap",
+                "status": "NOT_VERIFIED",
+                "reason": "The record's self-declared identity anchor is cryptographically valid but not independently bootstrapped to a trusted identity.",
+            },
+        ],
+        "identity_history": history,
+    }
