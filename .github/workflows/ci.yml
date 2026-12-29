@@ -46,6 +46,34 @@ jobs:
       - name: Validate Compose configuration
         env:
           POSTGRES_PASSWORD: cloudchainpay-ci
+          POSTGRES_PORT: "55432"
         run: docker compose config --quiet
       - name: Build Docker image
         run: docker build --tag cloudchainpay-api:ci .
+      - name: Smoke test Docker Compose stack
+        env:
+          POSTGRES_PASSWORD: cloudchainpay-ci
+          POSTGRES_PORT: "55432"
+        run: |
+          trap 'docker compose logs; docker compose down --volumes' EXIT
+          docker compose up -d --build
+          python - <<'PY'
+          import time
+          import urllib.error
+          import urllib.request
+
+          deadline = time.monotonic() + 90
+          last_error = None
+          while time.monotonic() < deadline:
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8000/ready", timeout=3) as response:
+                      if response.status == 200:
+                          break
+              except Exception as exc:
+                  last_error = exc
+                  time.sleep(2)
+          else:
+              raise RuntimeError(f"API did not become ready: {last_error}")
+          with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=3) as response:
+              assert response.status == 200
+          PY
