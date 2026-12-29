@@ -1,7 +1,5 @@
 import uuid
-
 from datetime import datetime, timezone
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
