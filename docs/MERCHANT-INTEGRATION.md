@@ -72,7 +72,7 @@ Request: POST /api/v1/payments/{payment_id}/verify
 
 Ethereum uses JSON-RPC. TRON uses FullNode/SolidityNode HTTP endpoints. Configure at least two endpoints for the relevant chain using ETHEREUM_RPC_URLS or TRON_RPC_URLS (comma-separated). The adapters check network identity, transaction/receipt data, exact transfer contract, recipient, raw amount, event index, and chain-specific finality observations.
 
-A matching RPC observation is not sufficient to return VERIFIED. The current vendored profiles are candidates and source independence/finality policy gates remain open. The current expected result for these profiles is INDETERMINATE. The latest verification report is persisted on the Payment Intent. GET /api/v1/payments/{payment_id}/status returns intent_status, verification_status, and payment_status. payment_status remains UNCONFIRMED unless every mandatory verification gate has produced VERIFIED.
+A matching RPC observation is not sufficient to return VERIFIED. The current vendored profiles are candidates and source independence/finality policy gates remain open. The current expected result for these profiles is INDETERMINATE. The latest verification report is persisted on the Payment Intent. GET /api/v1/payments/{payment_id}/status returns intent_status, verification_status, and payment_status. GET /api/v1/payments/{payment_id}/verifications returns the persisted verification-attempt history for each Payment Option. payment_status remains UNCONFIRMED unless every mandatory verification gate has produced VERIFIED.
 
 ## 6. Issue and verify a preliminary receipt
 

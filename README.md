@@ -32,7 +32,7 @@ CloudChainPay API is the Python MVP service for merchant authentication, signed 
 - POST /api/v1/merchants/me/status
 - POST /api/v1/merchants/me/api-keys, GET /api/v1/merchants/me/api-keys, DELETE /api/v1/merchants/me/api-keys/{api_key_id}
 - POST /api/v1/payments/intents, GET /api/v1/payments/{payment_id}, GET /api/v1/payments/{payment_id}/status
-- POST /api/v1/payments/{payment_id}/verify
+- POST /api/v1/payments/{payment_id}/verify, GET /api/v1/payments/{payment_id}/verifications
 - POST /api/v1/receipts/payments/{payment_id}, GET /api/v1/receipts/{receipt_id}, POST /api/v1/receipts/verify
 
 See docs/MERCHANT-INTEGRATION.md for request formats and examples. Receipt issuance requires a persistent Receipt Issuer key supplied through environment configuration.

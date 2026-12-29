@@ -264,6 +264,14 @@ def create_receipt(
                     "message": "A persistent Receipt Issuer signing key must be configured."},
         )
 
+    verification_attempt = db.scalar(
+        select(PaymentVerificationAttempt)
+        .where(
+            PaymentVerificationAttempt.payment_intent_pk == intent_record.id,
+            PaymentVerificationAttempt.option_id == payload.option_id,
+        )
+        .order_by(PaymentVerificationAttempt.created_at.desc())
+    )
     receipt_id = uuid.uuid4()
     try:
         document = build_preliminary_receipt(
@@ -276,23 +284,7 @@ def create_receipt(
             option,
             payload.transaction_id,
             payload.event_index,
-            db.scalar(
-                select(PaymentVerificationAttempt)
-                .where(
-                    PaymentVerificationAttempt.payment_intent_pk == intent_record.id,
-                    PaymentVerificationAttempt.option_id == payload.option_id,
-                )
-                .order_by(PaymentVerificationAttempt.created_at.desc())
-            ).report
-            if db.scalar(
-                select(PaymentVerificationAttempt)
-                .where(
-                    PaymentVerificationAttempt.payment_intent_pk == intent_record.id,
-                    PaymentVerificationAttempt.option_id == payload.option_id,
-                )
-                .order_by(PaymentVerificationAttempt.created_at.desc())
-            ) is not None
-            else None,
+            verification_attempt.report if verification_attempt is not None else None,
         )
         document["receipt_id"] = str(receipt_id)
         attach_receipt_issuer_attestation(
