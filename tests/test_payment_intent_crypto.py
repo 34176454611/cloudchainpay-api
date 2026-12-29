@@ -10,8 +10,6 @@ from app.services.payment_intents import (
     validate_intent,
     verify_intent_signature,
 )
-from reference.payment_id import derive_payment_id
-from reference.recipient_commitment import derive_recipient_commitment
 
 
 def make_envelope():
