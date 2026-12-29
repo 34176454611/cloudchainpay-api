@@ -29,11 +29,23 @@ def _serialize(record: PaymentIntent) -> PaymentIntentRead:
 
 @router.post("/intents", response_model=PaymentIntentCreated, status_code=201)
 def create_payment_intent(
-    payload: PaymentIntentEnvelope,
+    request: Request,
     merchant: Merchant = Depends(get_current_merchant),
     db: Session = Depends(get_db),
 ):
     try:
+        raw_body = await request.body()
+        if len(raw_body) > 65536:
+            raise ValueError("Payment Intent request body exceeds 64 KiB")
+        def reject_duplicate_pairs(pairs):
+            parsed = {}
+            for key, value in pairs:
+                if key in parsed:
+                    raise ValueError("duplicate JSON object key")
+                parsed[key] = value
+            return parsed
+        parsed = json.loads(raw_body.decode("utf-8"), object_pairs_hook=reject_duplicate_pairs)
+        payload = PaymentIntentEnvelope.model_validate(parsed)
         validate_intent(payload.intent, merchant.merchant_id, merchant.signing_key_id)
         digest = verify_intent_signature(
             payload.intent, payload.signature, merchant.signing_public_key, merchant.signing_key_id

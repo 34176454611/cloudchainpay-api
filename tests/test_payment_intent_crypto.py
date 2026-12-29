@@ -7,6 +7,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.services.payment_intents import (
     compute_intent_hash,
+    derive_payment_id,
+    derive_recipient_commitment,
     validate_intent,
     verify_intent_signature,
 )
@@ -59,14 +61,14 @@ def make_envelope():
     }
     digest = compute_intent_hash(intent)
     key_id = "merchant-key-1"
-    msg = b"CCP-INTENT-SIGN-V1\\x00" + digest + len(key_id).to_bytes(2, "big") + key_id.encode()
-    sig = private.sign(msg)
+    message = b"CCP-INTENT-SIGN-V1\x00" + digest + len(key_id).to_bytes(2, "big") + key_id.encode()
+    signature = private.sign(message)
     envelope = {
         "signature_version": "0.1",
         "signature_algorithm": "Ed25519",
         "key_id": key_id,
         "intent_hash": digest.hex(),
-        "signature": base64.b64encode(sig).decode(),
+        "signature": base64.b64encode(signature).decode(),
     }
     return intent, envelope, base64.b64encode(public_raw).decode(), merchant_id, key_id
 
@@ -90,3 +92,9 @@ def test_payment_id_cannot_be_replaced_by_arbitrary_value():
     intent["payment_id"] = "ccp1_" + "0" * 64
     with pytest.raises(ValueError):
         validate_intent(intent, merchant_id, key_id)
+
+
+def test_recipient_commitment_is_chain_scoped():
+    first = derive_recipient_commitment("eip155:1", "0x1111111111111111111111111111111111111111")
+    second = derive_recipient_commitment("eip155:56", "0x1111111111111111111111111111111111111111")
+    assert first != second

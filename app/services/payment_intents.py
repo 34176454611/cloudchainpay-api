@@ -8,21 +8,66 @@ import rfc8785
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from reference.payment_id import derive_payment_id
-from reference.recipient_commitment import derive_recipient_commitment
-
-HASH_DOMAIN = b"CCP-INTENT-HASH-V1\\x00"
-SIGN_DOMAIN = b"CCP-INTENT-SIGN-V1\\x00"
+HASH_DOMAIN = b"CCP-INTENT-HASH-V1\x00"
+SIGN_DOMAIN = b"CCP-INTENT-SIGN-V1\x00"
+PAYMENT_ID_DOMAIN = b"CLOUDCHAINPAY-PAYMENT-ID-V1"
+RECIPIENT_DOMAIN = b"CLOUDCHAINPAY-RECIPIENT-COMMITMENT-V1"
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 NONCE_RE = re.compile(r"^[0-9a-f]{32}$")
+PAYMENT_ID_RE = re.compile(r"^ccp1_[0-9a-f]{64}$")
 MERCHANT_ID_RE = re.compile(
-    r"^dns:(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+    r"^dns:(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
 )
+TIMESTAMP_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
 
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def _encode_field(tag: int, value: bytes) -> bytes:
+    _require(0 <= tag <= 255 and len(value) <= 0xFFFFFFFF, "invalid protocol field")
+    return bytes((tag,)) + len(value).to_bytes(4, "big") + value
+
+
+def derive_payment_id(merchant_id: str, order_reference: str, order_nonce: bytes) -> str:
+    _require(isinstance(order_nonce, bytes) and len(order_nonce) == 16,
+             "order_nonce must be exactly 16 raw bytes")
+    preimage = b"".join((
+        _encode_field(0x01, PAYMENT_ID_DOMAIN),
+        _encode_field(0x02, merchant_id.encode("utf-8")),
+        _encode_field(0x03, unicodedata.normalize("NFC", order_reference).encode("utf-8")),
+        _encode_field(0x04, order_nonce),
+    ))
+    return "ccp1_" + hashlib.sha256(preimage).hexdigest()
+
+
+def derive_recipient_commitment(chain_ref: str, recipient: str) -> str:
+    preimage = b"".join((
+        _encode_field(0x01, RECIPIENT_DOMAIN),
+        _encode_field(0x02, chain_ref.encode("utf-8")),
+        _encode_field(0x03, recipient.encode("utf-8")),
+    ))
+    return hashlib.sha256(preimage).hexdigest()
+
+
+def _check_json_tree(value) -> None:
+    if isinstance(value, float):
+        raise ValueError("floating-point numbers are not permitted in Payment Intent v0.1")
+    if isinstance(value, int) and not isinstance(value, bool):
+        if abs(value) > 9007199254740991:
+            raise ValueError("integer exceeds the I-JSON safe integer range")
+    elif isinstance(value, list):
+        for item in value:
+            _check_json_tree(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise ValueError("JSON object keys must be strings")
+            _check_json_tree(item)
+    elif value is not None and not isinstance(value, (str, bool)):
+        raise ValueError("value is outside the JSON data model")
 
 
 def validate_intent(intent: dict, expected_merchant_id: str, expected_key_id: str) -> None:
@@ -31,28 +76,31 @@ def validate_intent(intent: dict, expected_merchant_id: str, expected_key_id: st
         "protocol_version", "merchant_id", "payment_id", "order_reference",
         "order_nonce", "payment_nonce", "payment_options", "issued_at", "expires_at",
     }
-    allowed = required | {"replaces_payment_id"}
-    _require(required.issubset(intent) and set(intent).issubset(allowed),
+    _require(required.issubset(intent) and set(intent).issubset(required | {"replaces_payment_id"}),
              "Payment Intent has missing or unsupported fields")
     _require(intent["protocol_version"] == "0.1", "unsupported protocol version")
     merchant_id = intent["merchant_id"]
     _require(isinstance(merchant_id, str) and MERCHANT_ID_RE.fullmatch(merchant_id) is not None,
              "Merchant ID is not canonical v0.1 DNS form")
     _require(merchant_id == expected_merchant_id, "Merchant ID does not match authenticated merchant")
-    _require(isinstance(intent["order_reference"], str) and 1 <= len(intent["order_reference"]) <= 256,
+    order_reference = intent["order_reference"]
+    _require(isinstance(order_reference, str) and 1 <= len(order_reference) <= 256,
              "order_reference must contain 1 through 256 characters")
-    _require(unicodedata.normalize("NFC", intent["order_reference"]) == intent["order_reference"],
+    _require(unicodedata.normalize("NFC", order_reference) == order_reference,
              "order_reference must be Unicode NFC")
+    _require(len(order_reference.encode("utf-8")) <= 256,
+             "order_reference exceeds 256 UTF-8 bytes")
     for field in ("order_nonce", "payment_nonce"):
         _require(isinstance(intent[field], str) and NONCE_RE.fullmatch(intent[field]) is not None,
                  f"{field} must be 32 lowercase hexadecimal characters")
-    expected_id = derive_payment_id(
-        merchant_id, intent["order_reference"], bytes.fromhex(intent["order_nonce"])
-    )
-    _require(intent["payment_id"] == expected_id, "payment_id does not match CP-ENC-1 derivation")
+    expected_id = derive_payment_id(merchant_id, order_reference, bytes.fromhex(intent["order_nonce"]))
+    _require(isinstance(intent["payment_id"], str)
+             and PAYMENT_ID_RE.fullmatch(intent["payment_id"]) is not None
+             and intent["payment_id"] == expected_id,
+             "payment_id does not match CP-ENC-1 derivation")
     if "replaces_payment_id" in intent:
         _require(isinstance(intent["replaces_payment_id"], str)
-                 and re.fullmatch(r"ccp1_[0-9a-f]{64}", intent["replaces_payment_id"]) is not None
+                 and PAYMENT_ID_RE.fullmatch(intent["replaces_payment_id"]) is not None
                  and intent["replaces_payment_id"] != expected_id,
                  "replaces_payment_id is invalid")
     options = intent["payment_options"]
@@ -87,25 +135,30 @@ def validate_intent(intent: dict, expected_merchant_id: str, expected_key_id: st
         chain_profile = option["chain_profile_ref"]
         _require(isinstance(chain_profile, dict)
                  and set(chain_profile) == {"profile_id", "profile_version", "profile_hash"},
-                 "chain_profile_ref must have exactly three fields")
-        _require(re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,63}", chain_profile["profile_id"] or "") is not None,
+                 "chain_profile_ref must contain exactly three fields")
+        _require(isinstance(chain_profile["profile_id"], str)
+                 and re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,63}", chain_profile["profile_id"]) is not None,
                  "Chain Profile ID is invalid")
-        _require(re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", chain_profile["profile_version"] or "") is not None,
+        _require(isinstance(chain_profile["profile_version"], str)
+                 and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", chain_profile["profile_version"]) is not None,
                  "Chain Profile version is invalid")
-        _require(re.fullmatch(r"[0-9a-f]{64}", chain_profile["profile_hash"] or "") is not None,
+        _require(isinstance(chain_profile["profile_hash"], str)
+                 and re.fullmatch(r"[0-9a-f]{64}", chain_profile["profile_hash"]) is not None,
                  "Chain Profile hash is invalid")
         asset = option["asset_ref"]
         asset_fields = {"profile_id", "profile_version", "profile_hash", "standard", "identifier", "decimals"}
         _require(isinstance(asset, dict) and set(asset) == asset_fields,
                  "asset_ref has missing or unsupported fields")
-        _require(re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,95}", asset["profile_id"] or "") is not None,
+        _require(isinstance(asset["profile_id"], str)
+                 and re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,95}", asset["profile_id"]) is not None,
                  "Asset Profile ID is invalid")
-        _require(re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", asset["profile_version"] or "") is not None,
+        _require(isinstance(asset["profile_version"], str)
+                 and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", asset["profile_version"]) is not None,
                  "Asset Profile version is invalid")
-        _require(re.fullmatch(r"[0-9a-f]{64}", asset["profile_hash"] or "") is not None,
+        _require(isinstance(asset["profile_hash"], str)
+                 and re.fullmatch(r"[0-9a-f]{64}", asset["profile_hash"]) is not None,
                  "Asset Profile hash is invalid")
-        _require(asset["standard"] in {"erc20", "trc20", "native"},
-                 "asset standard is unsupported")
+        _require(asset["standard"] in {"erc20", "trc20", "native"}, "asset standard is unsupported")
         _require(isinstance(asset["identifier"], str) and 1 <= len(asset["identifier"]) <= 512,
                  "asset identifier is invalid")
         decimals = asset["decimals"]
@@ -117,19 +170,18 @@ def validate_intent(intent: dict, expected_merchant_id: str, expected_key_id: st
                  and commitment == derive_recipient_commitment(chain_ref, recipient),
                  "recipient_commitment does not match chain and recipient")
     _require(len(option_ids) == len(set(option_ids)), "payment option IDs must be unique")
+    parsed_times = {}
     for field in ("issued_at", "expires_at"):
         value = intent[field]
-        _require(isinstance(value, str)
-                 and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value) is not None,
-                 f"{field} must use UTC second precision")
-        datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
-    issued = datetime.strptime(intent["issued_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    expires = datetime.strptime(intent["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    _require(expires > issued, "expires_at must be later than issued_at")
-    _require(expires > datetime.now(timezone.utc), "Payment Intent has expired")
-    _require(intent["issued_at"] <= datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-             "Payment Intent issued_at is in the future")
-    _require(len(rfc8785.dumps(intent)) > 0, "intent cannot be canonicalized")
+        _require(isinstance(value, str) and TIMESTAMP_RE.fullmatch(value) is not None,
+                 f"{field} must use YYYY-MM-DDTHH:MM:SSZ")
+        parsed_times[field] = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    _require(parsed_times["expires_at"] > parsed_times["issued_at"], "expires_at must be later than issued_at")
+    _require(parsed_times["expires_at"] > now, "Payment Intent has expired")
+    _require(parsed_times["issued_at"] <= now, "Payment Intent issued_at is in the future")
+    _check_json_tree(intent)
+    rfc8785.dumps(intent)
 
 
 def compute_intent_hash(intent: dict) -> bytes:
@@ -137,15 +189,15 @@ def compute_intent_hash(intent: dict) -> bytes:
 
 
 def verify_intent_signature(intent: dict, envelope: dict, public_key_b64: str,
-                             expected_key_id: str) -> str:
-    _require(isinstance(envelope, dict)
-             and set(envelope) == {"signature_version", "signature_algorithm", "key_id", "intent_hash", "signature"},
+                            expected_key_id: str) -> str:
+    required = {"signature_version", "signature_algorithm", "key_id", "intent_hash", "signature"}
+    _require(isinstance(envelope, dict) and set(envelope) == required,
              "signature envelope has missing or unsupported fields")
     _require(envelope["signature_version"] == "0.1" and envelope["signature_algorithm"] == "Ed25519",
              "unsupported signature envelope")
     key_id = envelope["key_id"]
-    _require(key_id == expected_key_id and KEY_ID_RE.fullmatch(key_id or "") is not None,
-             "signature key_id does not match merchant signing key")
+    _require(isinstance(key_id, str) and KEY_ID_RE.fullmatch(key_id) is not None
+             and key_id == expected_key_id, "signature key_id does not match merchant key")
     digest = compute_intent_hash(intent)
     _require(envelope["intent_hash"] == digest.hex(), "Intent Hash mismatch")
     try:
@@ -154,7 +206,8 @@ def verify_intent_signature(intent: dict, envelope: dict, public_key_b64: str,
         _require(len(signature) == 64 and base64.b64encode(signature).decode("ascii") == envelope["signature"],
                  "signature must be canonical Base64 of 64 bytes")
         _require(len(public_key) == 32, "merchant public key must be 32 bytes")
-        message = SIGN_DOMAIN + digest + len(key_id.encode("ascii")).to_bytes(2, "big") + key_id.encode("ascii")
+        key_id_bytes = key_id.encode("ascii")
+        message = SIGN_DOMAIN + digest + len(key_id_bytes).to_bytes(2, "big") + key_id_bytes
         Ed25519PublicKey.from_public_bytes(public_key).verify(signature, message)
     except (ValueError, InvalidSignature) as exc:
         raise ValueError("merchant Ed25519 signature is invalid") from exc
