@@ -202,6 +202,15 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         assert tron_result.json()["status"] == "INDETERMINATE"
         assert tron_result.json()["report"]["reason_code"] == "PROFILE_NOT_FROZEN"
 
+        verification_history = client.get(
+            f"/api/v1/payments/{payment_id}/verifications", headers=auth
+        )
+        assert verification_history.status_code == 200
+        assert len(verification_history.json()) == 2
+        assert {item["option_id"] for item in verification_history.json()} == {
+            "ethereum-usdt", "tron-usdt"
+        }
+
         payment_status = client.get(
             f"/api/v1/payments/{payment_id}/status", headers=auth
         )

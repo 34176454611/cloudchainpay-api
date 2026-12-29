@@ -1,6 +1,6 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from app.api.request_utils import read_limited_body
 from app.db.session import get_db
 from app.models.merchant import Merchant
 from app.models.payment_intent import PaymentIntent
+from app.models.payment_verification import PaymentVerificationAttempt
 from app.schemas.payment_intent import (
     PaymentIntentCreated,
     PaymentVerificationRequest,
@@ -204,6 +205,23 @@ async def verify_payment(
     if not valid_txid:
         raise HTTPException(status_code=422, detail={"code": "INVALID_TRANSACTION_ID"})
     report = await verify_payment_option(option, payload.transaction_id, payload.event_index)
+    report = {
+        **report,
+        "option_id": payload.option_id,
+        "transaction_id": payload.transaction_id,
+        "event_index": payload.event_index,
+    }
+    attempt = PaymentVerificationAttempt(
+        payment_intent_pk=record.id,
+        option_id=payload.option_id,
+        chain_ref=option["chain_ref"],
+        transaction_id=payload.transaction_id,
+        event_index=payload.event_index,
+        status=report["status"],
+        reason_code=report.get("reason_code"),
+        report=report,
+    )
+    db.add(attempt)
     record.verification_status = report["status"]
     record.last_verification_report = report
     db.add(record)
@@ -218,3 +236,40 @@ async def verify_payment(
         "verifier_capability": "CHAIN_OBSERVATION_WITH_PROFILE_AND_SOURCE_GATES",
         "report": report,
     }
+
+
+@router.get("/{payment_id}/verifications")
+def list_payment_verifications(
+    payment_id: str,
+    limit: int = Query(default=50, ge=1, le=100),
+    merchant: Merchant = Depends(require_scope("payment_intent:read")),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(PaymentIntent).where(
+            PaymentIntent.payment_id == payment_id,
+            PaymentIntent.merchant_pk == merchant.id,
+        )
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
+    attempts = db.scalars(
+        select(PaymentVerificationAttempt)
+        .where(PaymentVerificationAttempt.payment_intent_pk == record.id)
+        .order_by(PaymentVerificationAttempt.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "verification_id": str(attempt.id),
+            "option_id": attempt.option_id,
+            "chain_ref": attempt.chain_ref,
+            "transaction_id": attempt.transaction_id,
+            "event_index": attempt.event_index,
+            "status": attempt.status,
+            "reason_code": attempt.reason_code,
+            "report": attempt.report,
+            "created_at": attempt.created_at.isoformat(),
+        }
+        for attempt in attempts
+    ]

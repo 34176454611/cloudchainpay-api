@@ -15,6 +15,7 @@ from app.db.session import get_db
 from app.models.merchant import Merchant
 from app.models.payment_intent import PaymentIntent
 from app.models.receipt import Receipt
+from app.models.payment_verification import PaymentVerificationAttempt
 from app.profiles.catalog import validate_payment_option_profiles
 from app.schemas.receipt import ReceiptCreateRequest, ReceiptCreated, ReceiptVerifyRequest
 from app.schemas.receipt_schema import validate_receipt_schema
@@ -275,7 +276,23 @@ def create_receipt(
             option,
             payload.transaction_id,
             payload.event_index,
-            intent_record.last_verification_report,
+            db.scalar(
+                select(PaymentVerificationAttempt)
+                .where(
+                    PaymentVerificationAttempt.payment_intent_pk == intent_record.id,
+                    PaymentVerificationAttempt.option_id == payload.option_id,
+                )
+                .order_by(PaymentVerificationAttempt.created_at.desc())
+            ).report
+            if db.scalar(
+                select(PaymentVerificationAttempt)
+                .where(
+                    PaymentVerificationAttempt.payment_intent_pk == intent_record.id,
+                    PaymentVerificationAttempt.option_id == payload.option_id,
+                )
+                .order_by(PaymentVerificationAttempt.created_at.desc())
+            ) is not None
+            else None,
         )
         document["receipt_id"] = str(receipt_id)
         attach_receipt_issuer_attestation(
