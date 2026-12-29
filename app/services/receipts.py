@@ -1,6 +1,7 @@
 import hashlib
 import uuid
 from datetime import datetime, timezone
+from pathlib import PurePosixPath
 
 import rfc8785
 
@@ -11,16 +12,16 @@ def _canonical_bytes(value: dict) -> bytes:
     return rfc8785.dumps(value)
 
 
-def _manifest_entry(path: str, role: str, value: dict) -> dict:
+def _manifest_entry(item_id: str, path: str, value: dict) -> dict:
     content = _canonical_bytes(value)
     return {
+        "item_id": item_id,
         "path": path,
         "media_type": "application/json",
         "byte_length": len(content),
         "hash_algorithm": "SHA-256",
         "content_hash": hashlib.sha256(content).hexdigest(),
-        "role": role,
-        "required": True,
+        "external_reference": False,
     }
 
 
@@ -32,7 +33,7 @@ def build_preliminary_receipt(
     event_index: int,
     verification_report: dict | None = None,
 ) -> dict:
-    chain, asset = validate_payment_option_profiles(option)
+    validate_payment_option_profiles(option)
     intent = intent_envelope["intent"]
     signature = intent_envelope["signature"]
     now = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -61,9 +62,9 @@ def build_preliminary_receipt(
         "manifest_version": "0.1",
         "hash_algorithm": "SHA-256",
         "entries": [
-            _manifest_entry("intent/intent.json", "payment_intent", intent),
-            _manifest_entry("signatures/merchant-signature.json", "merchant_signature", signature),
-            _manifest_entry("settlement/locator.json", "unverified_settlement_locator", settlement),
+            _manifest_entry("intent", "intent/intent.json", intent),
+            _manifest_entry("merchant-signature", "signatures/merchant-signature.json", signature),
+            _manifest_entry("settlement-locator", "settlement/locator.json", settlement),
         ],
     }
     return {
@@ -83,7 +84,6 @@ def build_preliminary_receipt(
             "public_key": merchant["signing_public_key"],
             "identity_status": merchant["identity_status"],
         },
-        "selected_option_id": option["option_id"],
         "settlement": settlement,
         "binding": binding,
         "claim": {
@@ -96,22 +96,14 @@ def build_preliminary_receipt(
             "status": "UNAVAILABLE",
             "reason_code": "CHAIN_PROFILE_NOT_FROZEN",
         },
-        "profile_context": {
-            "chain_profile_id": chain["profile_id"],
-            "chain_profile_version": chain["profile_version"],
-            "chain_profile_status": chain["status"],
-            "asset_profile_id": asset["profile_id"],
-            "asset_profile_version": asset["profile_version"],
-            "asset_profile_status": asset["status"],
-        },
         "evidence_manifest": evidence_manifest,
         "source_records": [],
         "verification": [{
             "verifier": "CloudChainPay API",
             "verification_policy": "cloudchainpay-mvp-v0.1",
             "status": (verification_report or {}).get("status", "INDETERMINATE"),
-            "report": verification_report,
             "issued_at": now,
+            "report": verification_report,
             "checks": [
                 {"check": "payment_id_derivation", "status": "PASSED"},
                 {"check": "merchant_signature", "status": "PASSED"},
@@ -124,12 +116,12 @@ def build_preliminary_receipt(
                 {"check": "registry_claim", "status": "NOT_PERFORMED",
                  "reason": "No production Registry deployment is configured."},
                 {"check": "finality", "status": "NOT_PERFORMED",
-                 "reason": "Finality policy and evidence thresholds are not frozen."},
+                 "reason": "Finality profile and source-independence policy are not frozen."},
             ],
             "limitations": [
-                "Transaction locator is merchant-supplied and has not been queried against a blockchain.",
-                "This receipt is a preliminary evidence container, not proof of settlement.",
-                "This API response is not an independent third-party verification.",
+                "The settlement locator is merchant-supplied and is not proof of a transfer.",
+                "The receipt is a preliminary evidence container, not proof of settlement.",
+                "Issuer key authority and merchant domain identity are not independently anchored.",
             ],
         }],
         "issued_at": now,
@@ -139,24 +131,66 @@ def build_preliminary_receipt(
 def validate_manifest(receipt: dict) -> list[str]:
     errors = []
     manifest = receipt.get("evidence_manifest")
-    if not isinstance(manifest, dict) or not isinstance(manifest.get("entries"), list):
+    if not isinstance(manifest, dict):
         return ["evidence_manifest is missing or malformed"]
+    if manifest.get("manifest_version") != "0.1" or manifest.get("hash_algorithm") != "SHA-256":
+        return ["unsupported evidence manifest version or hash algorithm"]
+    entries = manifest.get("entries")
+    if not isinstance(entries, list):
+        return ["evidence manifest entries must be an array"]
     expected = {
         "intent/intent.json": receipt.get("intent"),
         "signatures/merchant-signature.json": receipt.get("merchant_signature"),
         "settlement/locator.json": receipt.get("settlement"),
     }
-    for path, value in expected.items():
-        matches = [entry for entry in manifest["entries"] if entry.get("path") == path]
-        if len(matches) != 1 or not isinstance(value, dict):
-            errors.append(f"manifest entry missing or duplicated: {path}")
+    seen_ids, seen_paths = set(), set()
+    found_paths = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            errors.append("manifest entry must be an object")
             continue
+        required = {"item_id", "path", "byte_length", "hash_algorithm", "content_hash"}
+        if not required.issubset(entry):
+            errors.append("manifest entry is missing required fields")
+            continue
+        item_id, path = entry["item_id"], entry["path"]
+        if not isinstance(item_id, str) or not item_id or item_id in seen_ids:
+            errors.append("manifest item_id is empty or duplicated")
+            continue
+        seen_ids.add(item_id)
+        if not isinstance(path, str) or not path or "\\" in path:
+            errors.append("manifest path is not a canonical POSIX relative path")
+            continue
+        pure_path = PurePosixPath(path)
+        if pure_path.is_absolute() or any(part in ("", ".", "..") for part in pure_path.parts) or pure_path.as_posix() != path:
+            errors.append("manifest path is absolute or contains traversal segments")
+            continue
+        if path in seen_paths:
+            errors.append("manifest path is duplicated")
+            continue
+        seen_paths.add(path)
+        length = entry["byte_length"]
+        if isinstance(length, bool) or not isinstance(length, int) or length < 0:
+            errors.append(f"manifest byte_length is invalid: {path}")
+            continue
+        if entry["hash_algorithm"] != "SHA-256":
+            errors.append(f"manifest hash algorithm is unsupported: {path}")
+            continue
+        content_hash = entry["content_hash"]
+        if not isinstance(content_hash, str) or len(content_hash) != 64 or any(c not in "0123456789abcdef" for c in content_hash):
+            errors.append(f"manifest content hash is malformed: {path}")
+            continue
+        if entry.get("external_reference", False):
+            continue
+        value = expected.get(path)
+        if value is None:
+            continue
+        found_paths.add(path)
         content = _canonical_bytes(value)
-        entry = matches[0]
-        if entry.get("hash_algorithm") != "SHA-256":
-            errors.append(f"unsupported manifest hash algorithm: {path}")
-        elif entry.get("content_hash") != hashlib.sha256(content).hexdigest():
-            errors.append(f"manifest content hash mismatch: {path}")
-        elif entry.get("byte_length") != len(content):
-            errors.append(f"manifest byte length mismatch: {path}")
+        if len(content) != length or hashlib.sha256(content).hexdigest() != content_hash:
+            errors.append(f"manifest content hash or byte length mismatch: {path}")
+    for path in expected:
+        matches = [entry for entry in entries if isinstance(entry, dict) and entry.get("path") == path]
+        if len(matches) != 1 or path not in found_paths:
+            errors.append(f"manifest entry missing, duplicated, or external: {path}")
     return errors
