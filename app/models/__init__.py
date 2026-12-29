@@ -4,4 +4,4 @@ from app.models.payment_intent import PaymentIntent
 from app.models.payment_verification import PaymentVerificationAttempt
 from app.models.receipt import Receipt
 
-__all__ = ["ApiKey", "Merchant", "PaymentIntent", "Receipt"]
+__all__ = ["ApiKey", "Merchant", "PaymentIntent", "PaymentVerificationAttempt", "Receipt"]
