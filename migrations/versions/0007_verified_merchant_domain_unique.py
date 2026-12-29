@@ -7,7 +7,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0007_verified_domain"
-down_revision = "0006_merchant_identity_challenges"
+down_revision = "0006_merchant_identity"
 branch_labels = None
 depends_on = None
 
