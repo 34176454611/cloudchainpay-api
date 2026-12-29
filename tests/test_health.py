@@ -44,3 +44,13 @@ def test_process_local_rate_limit_returns_structured_429():
     finally:
         settings.rate_limit_per_minute = original_limit
         _rate_events.clear()
+
+
+def test_receipt_verification_body_limit():
+    response = client.post(
+        "/api/v1/receipts/verify",
+        content=b" " * (2 * 1024 * 1024 + 1),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "RECEIPT_TOO_LARGE"
