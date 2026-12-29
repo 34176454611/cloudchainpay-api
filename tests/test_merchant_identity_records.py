@@ -174,3 +174,32 @@ def test_intent_signature_is_authorized_by_anchor_signed_identity_snapshot():
     assert result["authorized"] is True
     assert result["identity_snapshot_version"] == 1
     assert result["trusted_issuance_time"] is False
+
+
+def test_domain_binding_reacquisition_requires_matching_dns_and_https(monkeypatch):
+    import asyncio
+    from app.services import merchant_identity
+
+    challenge_value = "ab" * 32
+    binding = {
+        "challenge_id": "challenge-live",
+        "challenge_value": challenge_value,
+        "methods": ["https", "dns_txt"],
+        "observed_at": "2026-12-29T00:00:00Z",
+        "expires_at": "2099-12-29T00:00:00Z",
+        "evidence_item_ids": ["https-live", "dns-live"],
+    }
+    monkeypatch.setattr(
+        merchant_identity, "lookup_txt_records", lambda name: [challenge_value]
+    )
+    async def valid_https(domain, merchant_id, challenge_id, value, expires_at):
+        return value == challenge_value
+    monkeypatch.setattr(merchant_identity, "verify_https_challenge", valid_https)
+    assert asyncio.run(
+        merchant_identity.verify_domain_binding("dns:merchant.example", binding)
+    ) is True
+
+    monkeypatch.setattr(merchant_identity, "lookup_txt_records", lambda name: [])
+    assert asyncio.run(
+        merchant_identity.verify_domain_binding("dns:merchant.example", binding)
+    ) is False
