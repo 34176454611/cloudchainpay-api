@@ -237,7 +237,7 @@ def create_receipt(
         id=receipt_id,
         payment_intent_pk=intent_record.id,
         revision=1,
-        verification_status="INDETERMINATE",
+        verification_status=document["verification"][0]["status"],
         receipt_document=document,
     )
     db.add(record)
