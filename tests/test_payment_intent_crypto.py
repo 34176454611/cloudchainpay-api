@@ -260,3 +260,34 @@ def test_public_receipt_verifier_rejects_tampered_signature():
     response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})
     assert response.status_code == 200
     assert response.json()["status"] == "REJECTED"
+
+
+def test_receipt_without_issuer_key_status_evidence_stays_indeterminate():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services.receipt_crypto import create_receipt_issuer_attestation
+
+    intent, signature, public_key, _, key_id = make_envelope()
+    receipt = build_preliminary_receipt(
+        {"intent": intent, "signature": signature},
+        {
+            "signing_key_id": key_id,
+            "signing_public_key": public_key,
+            "identity_status": "UNVERIFIED",
+        },
+        intent["payment_options"][0],
+        "0x" + "6" * 64,
+        0,
+    )
+    receipt.update(create_receipt_issuer_attestation(
+        receipt, "external-issuer", "external-key", bytes(range(32))
+    ))
+    response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})
+    assert response.status_code == 200
+    assert response.json()["status"] == "INDETERMINATE"
+    issuer_check = next(
+        check for check in response.json()["checks"]
+        if check["check"] == "receipt_issuer_signature"
+    )
+    assert issuer_check["status"] == "INDETERMINATE"
