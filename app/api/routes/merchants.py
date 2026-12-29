@@ -31,7 +31,8 @@ from app.services.merchant_identity import (
     challenge_value_matches,
     create_dns_challenge,
     verify_dns_challenge,
-    verify_https_challenge,\n    verify_domain_binding,
+    verify_https_challenge,
+    verify_domain_binding,
 )
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
