@@ -9,6 +9,8 @@ from app.services.payment_intents import (
     compute_intent_hash,
     derive_payment_id,
     derive_recipient_commitment,
+    derive_payment_id,
+    derive_recipient_commitment,
     validate_intent,
     verify_intent_signature,
 )
