@@ -52,7 +52,9 @@ async def _observe_one(base_url: str, chain: dict, asset: dict, recipient: str,
         info = await post("/walletsolidity/gettransactioninfobyid", {"value": transaction_id})
         if not info or not info.get("id"):
             return {"status": "INDETERMINATE", "reason_code": "SOLIDIFIED_TRANSACTION_NOT_FOUND"}
-        if info.get("receipt", {}).get("result") != "SUCCESS":
+        if info.get("id", "").lower() != transaction_id.lower():
+            return {"status": "INDETERMINATE", "reason_code": "TRANSACTION_HASH_MISMATCH"}
+        if info.get("result") == "FAILED" or info.get("receipt", {}).get("result") != "SUCCESS":
             return {"status": "REJECTED", "reason_code": "TRANSACTION_EXECUTION_FAILED"}
         logs = info.get("log") or []
         if event_index >= len(logs):
