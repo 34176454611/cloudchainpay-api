@@ -39,5 +39,7 @@ jobs:
         run: ruff check app tests
       - name: Apply database migrations
         run: alembic upgrade head
+      - name: Check migration metadata
+        run: alembic check
       - name: Test
         run: pytest

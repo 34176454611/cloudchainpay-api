@@ -26,7 +26,6 @@ def upgrade() -> None:
         sa.Column("identity_status", sa.String(length=24), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.UniqueConstraint("merchant_id", name="uq_merchants_merchant_id"),
     )
     op.create_index("ix_merchants_merchant_id", "merchants", ["merchant_id"], unique=True)
     op.create_table(

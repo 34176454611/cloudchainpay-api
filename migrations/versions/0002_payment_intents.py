@@ -27,7 +27,6 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
         sa.ForeignKeyConstraint(["merchant_pk"], ["merchants.id"], ondelete="RESTRICT"),
-        sa.UniqueConstraint("payment_id", name="uq_payment_intents_payment_id"),
     )
     op.create_index("ix_payment_intents_payment_id", "payment_intents", ["payment_id"], unique=True)
     op.create_index(
