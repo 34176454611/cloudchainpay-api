@@ -1,4 +1,6 @@
-import json\n\nfrom fastapi import APIRouter, Depends, HTTPException, Request
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -7,8 +9,16 @@ from app.api.deps import get_current_merchant
 from app.db.session import get_db
 from app.models.merchant import Merchant
 from app.models.payment_intent import PaymentIntent
-from app.schemas.payment_intent import PaymentIntentCreated, PaymentIntentEnvelope, PaymentIntentRead
-from app.services.payment_intents import parse_timestamp, validate_intent, verify_intent_signature
+from app.schemas.payment_intent import (
+    PaymentIntentCreated,
+    PaymentIntentEnvelope,
+    PaymentIntentRead,
+)
+from app.services.payment_intents import (
+    parse_timestamp,
+    validate_intent,
+    verify_intent_signature,
+)
 
 router = APIRouter(prefix="/payments", tags=["payment intents"])
 
@@ -28,7 +38,7 @@ def _serialize(record: PaymentIntent) -> PaymentIntentRead:
 
 
 @router.post("/intents", response_model=PaymentIntentCreated, status_code=201)
-def create_payment_intent(
+async def create_payment_intent(
     request: Request,
     merchant: Merchant = Depends(get_current_merchant),
     db: Session = Depends(get_db),
@@ -37,6 +47,7 @@ def create_payment_intent(
         raw_body = await request.body()
         if len(raw_body) > 65536:
             raise ValueError("Payment Intent request body exceeds 64 KiB")
+
         def reject_duplicate_pairs(pairs):
             parsed = {}
             for key, value in pairs:
@@ -44,19 +55,27 @@ def create_payment_intent(
                     raise ValueError("duplicate JSON object key")
                 parsed[key] = value
             return parsed
+
         parsed = json.loads(raw_body.decode("utf-8"), object_pairs_hook=reject_duplicate_pairs)
         payload = PaymentIntentEnvelope.model_validate(parsed)
         validate_intent(payload.intent, merchant.merchant_id, merchant.signing_key_id)
         digest = verify_intent_signature(
-            payload.intent, payload.signature, merchant.signing_public_key, merchant.signing_key_id
+            payload.intent,
+            payload.signature,
+            merchant.signing_public_key,
+            merchant.signing_key_id,
         )
     except (ValueError, TypeError, KeyError) as exc:
-        raise HTTPException(status_code=422, detail={"code": "INVALID_PAYMENT_INTENT", "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_PAYMENT_INTENT", "message": str(exc)},
+        ) from exc
 
     payment_id = payload.intent["payment_id"]
     existing = db.scalar(select(PaymentIntent).where(PaymentIntent.payment_id == payment_id))
     if existing is not None:
         raise HTTPException(status_code=409, detail={"code": "PAYMENT_INTENT_ALREADY_EXISTS"})
+
     record = PaymentIntent(
         merchant_pk=merchant.id,
         payment_id=payment_id,
@@ -73,7 +92,11 @@ def create_payment_intent(
         db.refresh(record)
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail={"code": "PAYMENT_INTENT_ALREADY_EXISTS"}) from exc
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "PAYMENT_INTENT_ALREADY_EXISTS"},
+        ) from exc
+
     return PaymentIntentCreated(
         payment_id=record.payment_id,
         intent_hash=record.intent_hash,
