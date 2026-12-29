@@ -86,7 +86,7 @@ Request: POST /api/v1/receipts/payments/{payment_id}
 
 The current receipt is a preliminary portable evidence container. It includes the signed Intent, merchant key reference, manifest hashes, submitted settlement locator, and explicit missing Registry/finality/chain evidence states. It is not proof that funds were transferred.
 
-A third party can submit the receipt to POST /api/v1/receipts/verify. This implementation independently checks the embedded Intent signature, Payment ID derivation, exact profile references, and manifest integrity. It does not yet independently verify merchant domain identity, Registry state, or blockchain evidence; it therefore returns INDETERMINATE, not VERIFIED.
+A third party can submit the receipt to POST /api/v1/receipts/verify. This implementation independently checks the embedded Intent signature, Payment ID derivation, exact profile references, and manifest integrity. It reacquires chain observations from configured RPC endpoints when the referenced profiles are eligible. The current profiles are candidates, so no chain query is performed. It still does not independently verify merchant domain identity or Registry state, and source independence/finality policies remain open; it therefore returns INDETERMINATE, not VERIFIED.
 
 ## 7. Operational notes
 

@@ -13,7 +13,7 @@ This status is based on committed code and GitHub Actions evidence. A component 
 | EVM verification | PARTIALLY COMPLETED | Read-only RPC adapter and ERC-20 receipt/log decoder. Production profile remains candidate; source/finality policy gates block VERIFIED. |
 | TRON verification | PARTIALLY COMPLETED | Read-only SolidityNode observation, Base58Check and TRC-20 event decoder. Production profile remains candidate; event-index/finality/source policy gates block VERIFIED. |
 | Receipt generation | PARTIALLY COMPLETED | Preliminary portable JSON receipt with manifest hashes and explicit unavailable evidence states. Not a complete settlement proof. |
-| Third-party verification | PARTIALLY COMPLETED | Public endpoint verifies embedded Intent signature, Payment ID, profile references, and manifest. Chain, merchant identity, Registry, and finality are not independently verified. |
+| Third-party verification | PARTIALLY COMPLETED | Public endpoint verifies embedded Intent signature, Payment ID, profile references, and manifest, and can reacquire chain observations when profiles are eligible. Current candidate profiles gate chain queries; merchant identity, Registry, source independence, and finality remain unresolved. |
 | Test suite | PARTIALLY COMPLETED | Protocol crypto, profile gate, receipt integrity, EVM/TRON decoding, health, and merchant API integration tests. Live RPC conformance and deployment smoke tests remain. |
 | Docker deployment | PARTIALLY COMPLETED | Dockerfile, Compose, PostgreSQL health check, automatic Alembic migration. No production host deployment. |
 | OpenAPI | COMPLETED FOR CURRENT API SURFACE | Generated from FastAPI routes; endpoint behavior remains subject to current limitations. |

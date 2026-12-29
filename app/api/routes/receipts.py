@@ -183,7 +183,7 @@ async def verify_receipt(request: Request):
         "checks": checks,
         "limitations": [
             "Cryptographic validity of the embedded Intent does not prove merchant domain ownership.",
-            "No blockchain transaction or transfer event was independently acquired or verified.",
+            "Any chain observation is limited to configured RPC sources and is not trusted until source independence and finality policies are frozen.",
             "No Registry claim or finality proof was verified.",
         ],
     }
