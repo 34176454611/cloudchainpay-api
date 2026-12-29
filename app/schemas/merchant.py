@@ -78,3 +78,19 @@ class ApiKeyCreate(BaseModel):
 
 class MerchantStatusUpdate(BaseModel):
     status: str = Field(pattern=r"^(ACTIVE|SUSPENDED)$")
+
+
+class IdentityChallengeCreated(BaseModel):
+    challenge_id: uuid.UUID
+    method: str
+    txt_name: str
+    txt_value: str
+    expires_at: datetime
+    instructions: str
+
+
+class IdentityChallengeStatus(BaseModel):
+    challenge_id: uuid.UUID
+    status: str
+    verified_at: datetime | None
+    expires_at: datetime
