@@ -18,10 +18,16 @@ from app.schemas.merchant import (
     MerchantRead,
     MerchantStatusUpdate,
     IdentityChallengeCreated,
-    IdentityChallengeStatus,\n    IdentityChallengeVerify,
+    IdentityChallengeStatus,
+    IdentityChallengeVerify,
 )
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
-from app.services.merchant_identity import (\n    challenge_value_matches,\n    create_dns_challenge,\n    verify_dns_challenge,\n    verify_https_challenge,\n)
+from app.services.merchant_identity import (
+    challenge_value_matches,
+    create_dns_challenge,
+    verify_dns_challenge,
+    verify_https_challenge,
+)
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
 
@@ -186,17 +192,19 @@ def create_identity_challenge(
     challenge, txt_value = create_dns_challenge(db, current.id, domain)
     return IdentityChallengeCreated(
         challenge_id=challenge.id,
-        method="DNS_TXT",
+        method="DNS_TXT_AND_HTTPS",
         txt_name=challenge.txt_name,
+        https_url=f"https://{domain}/.well-known/cloudchainpay-challenge",
         txt_value=txt_value,
         expires_at=challenge.expires_at,
-        instructions="Publish this exact TXT value at the supplied DNS name, then call the verification endpoint.",
+        instructions="Publish the same 64-character challenge value as a DNS TXT record and in the HTTPS challenge document, then submit challenge_value to the verification endpoint.",
     )
 
 
 @router.post("/me/identity-challenges/{challenge_id}/verify", response_model=IdentityChallengeStatus)
-def verify_identity_challenge(
+async def verify_identity_challenge(
     challenge_id: uuid.UUID,
+    payload: IdentityChallengeVerify,
     current: Merchant = Depends(require_scope("merchant:manage")),
     db: Session = Depends(get_db),
 ):
