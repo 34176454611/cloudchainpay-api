@@ -79,6 +79,13 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         )
         assert reactivated.status_code == 200
 
+        oversized_intent = client.post(
+            "/api/v1/payments/intents",
+            headers=auth,
+            content=b" " * (64 * 1024 + 1),
+        )
+        assert oversized_intent.status_code == 413
+
         merchant = client.get(f"/api/v1/merchants/{merchant_id}", headers=auth)
         assert merchant.status_code == 200
 
