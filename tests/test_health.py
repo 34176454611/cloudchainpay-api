@@ -20,3 +20,24 @@ def test_openapi_is_available():
     response = client.get("/openapi.json")
     assert response.status_code == 200
     assert response.json()["info"]["version"] == "0.1.0"
+
+
+def test_process_local_rate_limit_returns_structured_429():
+    from app.main import _rate_events, settings
+
+    original_limit = settings.rate_limit_per_minute
+    _rate_events.clear()
+    settings.rate_limit_per_minute = 2
+    try:
+        first = client.post("/api/v1/receipts/verify")
+        second = client.post("/api/v1/receipts/verify")
+        third = client.post("/api/v1/receipts/verify")
+        assert first.status_code == 422
+        assert second.status_code == 422
+        assert third.status_code == 429
+        assert third.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
+        assert third.headers["Retry-After"] == "60"
+        assert third.headers["X-Request-ID"]
+    finally:
+        settings.rate_limit_per_minute = original_limit
+        _rate_events.clear()

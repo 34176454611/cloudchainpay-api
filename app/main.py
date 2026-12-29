@@ -63,12 +63,20 @@ async def request_context_and_rate_limit(request: Request, call_next):
                 )
             events.append(now)
             if len(_rate_events) > 10000:
-                stale_keys = [key for key, values in _rate_events.items() if not values]
+                cutoff = now - _RATE_WINDOW_SECONDS
+                stale_keys = []
+                for key, values in _rate_events.items():
+                    while values and values[0] <= cutoff:
+                        values.popleft()
+                    if not values:
+                        stale_keys.append(key)
                 for key in stale_keys:
                     _rate_events.pop(key, None)
 
     response = await call_next(request)
     response.headers[settings.request_id_header] = request_id
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 
