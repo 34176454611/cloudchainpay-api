@@ -29,6 +29,7 @@ CloudChainPay API is the Python MVP service for merchant authentication, signed 
 
 - GET /health, GET /ready
 - POST /api/v1/merchants, GET /api/v1/merchants/{merchant_id}
+- POST /api/v1/merchants/me/status
 - POST /api/v1/merchants/me/api-keys, GET /api/v1/merchants/me/api-keys, DELETE /api/v1/merchants/me/api-keys/{api_key_id}
 - POST /api/v1/payments/intents, GET /api/v1/payments/{payment_id}, GET /api/v1/payments/{payment_id}/status
 - POST /api/v1/payments/{payment_id}/verify

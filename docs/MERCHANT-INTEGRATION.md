@@ -17,9 +17,19 @@ The response contains an API key exactly once. Store it in a secret manager. The
 
 ## 2. Authenticate
 
-Send the API key as a Bearer token in the Authorization header. API keys have explicit scopes: merchant:read, payment_intent:create, payment_intent:read, payment_intent:verify, receipt:create, receipt:read, and api_key:manage.
+Send the API key as a Bearer token in the Authorization header. API keys have explicit scopes: merchant:read, merchant:manage, payment_intent:create, payment_intent:read, payment_intent:verify, receipt:create, receipt:read, and api_key:manage.
 
-## 3. Create a Payment Intent
+## 3. Manage merchant status
+
+The merchant can suspend or reactivate its API access using a key with the merchant:manage scope.
+
+Request: POST /api/v1/merchants/me/status
+
+    {"status": "SUSPENDED"}
+
+Allowed values are ACTIVE and SUSPENDED. A suspended merchant can use only the merchant:manage scope to reactivate itself. Other API operations are denied while suspended.
+
+## 4. Create a Payment Intent
 
 The signed envelope must follow CloudChainPay Protocol v0.1. The inner intent object includes protocol_version, merchant_id, payment_id, order_reference, 16-byte order_nonce, 16-byte payment_nonce, payment_options, issued_at, and expires_at.
 
@@ -50,7 +60,7 @@ Request: POST /api/v1/payments/intents
 
 The placeholders are not literal protocol values. Derive Payment ID, recipient commitment, Intent Hash, and signature using the protocol algorithms and actual profile references.
 
-## 4. Verify a submitted transaction
+## 5. Verify a submitted transaction
 
 Request: POST /api/v1/payments/{payment_id}/verify
 
@@ -64,7 +74,7 @@ Ethereum uses JSON-RPC. TRON uses FullNode/SolidityNode HTTP endpoints. Configur
 
 A matching RPC observation is not sufficient to return VERIFIED. The current vendored profiles are candidates and source independence/finality policy gates remain open. The current expected result for these profiles is INDETERMINATE. The latest verification report is persisted on the Payment Intent. GET /api/v1/payments/{payment_id}/status returns intent_status, verification_status, and payment_status. payment_status remains UNCONFIRMED unless every mandatory verification gate has produced VERIFIED.
 
-## 5. Issue and verify a preliminary receipt
+## 6. Issue and verify a preliminary receipt
 
 Request: POST /api/v1/receipts/payments/{payment_id}
 
@@ -78,7 +88,7 @@ The current receipt is a preliminary portable evidence container. It includes th
 
 A third party can submit the receipt to POST /api/v1/receipts/verify. This implementation independently checks the embedded Intent signature, Payment ID derivation, exact profile references, and manifest integrity. It does not yet independently verify merchant domain identity, Registry state, or blockchain evidence; it therefore returns INDETERMINATE, not VERIFIED.
 
-## 6. Operational notes
+## 7. Operational notes
 
 - Keep signing private keys and API keys outside this service.
 - Rotate and revoke API keys through the key-management endpoints.
