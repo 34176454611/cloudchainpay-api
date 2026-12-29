@@ -70,9 +70,7 @@ async def create_payment_intent(
     db: Session = Depends(get_db),
 ):
     try:
-        raw_body = await request.body()
-        if len(raw_body) > 65536:
-            raise ValueError("Payment Intent request body exceeds 64 KiB")
+        raw_body = await read_limited_body(request, 64 * 1024, "PAYMENT_INTENT_TOO_LARGE")
 
         def reject_duplicate_pairs(pairs):
             parsed = {}
