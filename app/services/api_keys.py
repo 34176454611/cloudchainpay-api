@@ -2,7 +2,7 @@ import hashlib
 import secrets
 
 API_KEY_PREFIX = "ccp_live_"
-DEFAULT_SCOPES = ["merchant:read", "payment_intent:create", "payment_intent:read", "api_key:manage", "receipt:create", "receipt:read", "payment_intent:verify"]
+DEFAULT_SCOPES = ["merchant:read", "merchant:manage", "payment_intent:create", "payment_intent:read", "api_key:manage", "receipt:create", "receipt:read", "payment_intent:verify"]
 
 
 def generate_api_key() -> tuple[str, str, str]:

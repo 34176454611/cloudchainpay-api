@@ -10,7 +10,13 @@ from app.api.deps import require_scope
 from app.db.session import get_db
 from app.models.api_key import ApiKey
 from app.models.merchant import Merchant
-from app.schemas.merchant import ApiKeyCreate, MerchantCreate, MerchantCreated, MerchantRead
+from app.schemas.merchant import (
+    ApiKeyCreate,
+    MerchantCreate,
+    MerchantCreated,
+    MerchantRead,
+    MerchantStatusUpdate,
+)
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
@@ -143,3 +149,20 @@ def revoke_api_key(
         db.add(api_key)
         db.commit()
     return Response(status_code=204)
+
+
+@router.post("/me/status")
+def update_merchant_status(
+    payload: MerchantStatusUpdate,
+    current: Merchant = Depends(require_scope("merchant:manage")),
+    db: Session = Depends(get_db),
+):
+    current.status = payload.status
+    db.add(current)
+    db.commit()
+    db.refresh(current)
+    return {
+        "merchant_id": current.merchant_id,
+        "status": current.status,
+        "identity_status": current.identity_status,
+    }

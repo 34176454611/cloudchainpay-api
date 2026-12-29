@@ -60,6 +60,19 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle():
             assert raw_key not in record.key_hash
 
         auth = {"Authorization": f"Bearer {raw_key}"}
+        suspended = client.post(
+            "/api/v1/merchants/me/status", headers=auth, json={"status": "SUSPENDED"}
+        )
+        assert suspended.status_code == 200
+        blocked_while_suspended = client.get(
+            f"/api/v1/merchants/{merchant_id}", headers=auth
+        )
+        assert blocked_while_suspended.status_code == 403
+        reactivated = client.post(
+            "/api/v1/merchants/me/status", headers=auth, json={"status": "ACTIVE"}
+        )
+        assert reactivated.status_code == 200
+
         merchant = client.get(f"/api/v1/merchants/{merchant_id}", headers=auth)
         assert merchant.status_code == 200
 

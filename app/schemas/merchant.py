@@ -73,3 +73,7 @@ class MerchantRead(BaseModel):
 
 class ApiKeyCreate(BaseModel):
     scopes: list[str] | None = Field(default=None, max_length=16)
+
+
+class MerchantStatusUpdate(BaseModel):
+    status: str = Field(pattern=r"^(ACTIVE|SUSPENDED)$")

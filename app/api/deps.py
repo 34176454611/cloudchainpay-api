@@ -30,7 +30,7 @@ def get_current_api_key(
     if api_key.expires_at is not None and api_key.expires_at <= now:
         raise HTTPException(status_code=401, detail={"code": "API_KEY_EXPIRED"})
     merchant = db.get(Merchant, api_key.merchant_pk)
-    if merchant is None or merchant.status != "ACTIVE":
+    if merchant is None:
         raise HTTPException(status_code=403, detail={"code": "MERCHANT_NOT_ACTIVE"})
     api_key.last_used_at = now
     db.add(api_key)
@@ -43,7 +43,7 @@ def get_current_merchant(
     db: Session = Depends(get_db),
 ) -> Merchant:
     merchant = db.get(Merchant, api_key.merchant_pk)
-    if merchant is None:
+    if merchant is None or merchant.status != "ACTIVE":
         raise HTTPException(status_code=403, detail={"code": "MERCHANT_NOT_ACTIVE"})
     return merchant
 
@@ -56,7 +56,7 @@ def require_scope(scope: str) -> Callable:
         if scope not in api_key.scopes:
             raise HTTPException(status_code=403, detail={"code": "INSUFFICIENT_API_KEY_SCOPE"})
         merchant = db.get(Merchant, api_key.merchant_pk)
-        if merchant is None:
+        if merchant is None or (merchant.status != "ACTIVE" and scope != "merchant:manage"):
             raise HTTPException(status_code=403, detail={"code": "MERCHANT_NOT_ACTIVE"})
         return merchant
 
