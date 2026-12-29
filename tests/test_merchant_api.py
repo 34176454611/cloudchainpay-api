@@ -29,7 +29,13 @@ def _clear_database():
         db.commit()
 
 
-def test_merchant_payment_intent_verification_receipt_and_key_lifecycle():
+def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypatch):
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "receipt_issuer_id", "cloudchainpay-api-ci")
+    monkeypatch.setattr(settings, "receipt_issuer_key_id", "ci-test-issuer-key")
+    monkeypatch.setattr(settings, "receipt_issuer_private_key_hex", bytes(range(32)).hex())
     _clear_database()
     try:
         private_key = Ed25519PrivateKey.generate()

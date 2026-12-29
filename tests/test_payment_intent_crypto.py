@@ -220,10 +220,14 @@ def test_public_receipt_verifier_checks_integrity_and_returns_indeterminate():
         "0x" + "4" * 64,
         0,
     )
+    from app.services.receipt_crypto import attach_receipt_issuer_attestation
+    attach_receipt_issuer_attestation(
+        receipt, "cloudchainpay-api-test", "receipt-test-key", bytes(range(32)).hex()
+    )
     response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})
     assert response.status_code == 200
     assert response.json()["status"] == "INDETERMINATE"
-    assert response.json()["verifier_capability"] == "PARTIAL_RECEIPT_INTEGRITY_SIGNATURE_AND_CHAIN_OBSERVATION"
+    assert response.json()["verifier_capability"] == "PARTIAL_RECEIPT_SCHEMA_HASH_SIGNATURE_AND_CHAIN_OBSERVATION"
     chain_check = next(
         check for check in response.json()["checks"] if check["check"] == "blockchain_transfer"
     )
@@ -247,6 +251,10 @@ def test_public_receipt_verifier_rejects_tampered_signature():
         intent["payment_options"][0],
         "0x" + "5" * 64,
         0,
+    )
+    from app.services.receipt_crypto import attach_receipt_issuer_attestation
+    attach_receipt_issuer_attestation(
+        receipt, "cloudchainpay-api-test", "receipt-test-key", bytes(range(32)).hex()
     )
     receipt["merchant_signature"]["signature"] = "A" * 88
     response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})

@@ -128,6 +128,8 @@ def verify_receipt_issuer_attestation(receipt: dict, public_key_raw: bytes) -> b
 def attach_receipt_issuer_attestation(
     receipt: dict, issuer_id: str, key_id: str, private_key_hex: str
 ) -> dict:
+    if not isinstance(private_key_hex, str) or re.fullmatch(r"[0-9a-fA-F]{64}", private_key_hex) is None:
+        raise ValueError("receipt issuer private key must be exactly 64 hexadecimal characters")
     try:
         private_key_raw = bytes.fromhex(private_key_hex)
     except ValueError as exc:

@@ -236,6 +236,10 @@ def create_receipt(
         raise HTTPException(status_code=422, detail={"code": "PAYMENT_OPTION_NOT_FOUND"})
     if not _transaction_id_valid(option["chain_ref"], payload.transaction_id):
         raise HTTPException(status_code=422, detail={"code": "INVALID_TRANSACTION_ID"})
+    try:
+        validate_payment_option_profiles(option)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_PROFILE_REFERENCE"}) from exc
 
     existing = db.scalar(
         select(Receipt).where(Receipt.payment_intent_pk == intent_record.id)
