@@ -28,7 +28,25 @@ def _transaction_id_valid(chain_ref: str, transaction_id: str) -> bool:
     return False
 
 
-@router.post("/verify")
+@router.post(
+    "/verify",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["receipt"],
+                        "properties": {
+                            "receipt": {"type": "object", "description": "Portable Payment Receipt"}
+                        },
+                    }
+                }
+            },
+        }
+    },
+)
 async def verify_receipt(request: Request):
     raw_body = await request.body()
     if len(raw_body) > 2 * 1024 * 1024:

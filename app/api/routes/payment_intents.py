@@ -40,7 +40,28 @@ def _serialize(record: PaymentIntent) -> PaymentIntentRead:
     )
 
 
-@router.post("/intents", response_model=PaymentIntentCreated, status_code=201)
+@router.post(
+    "/intents",
+    response_model=PaymentIntentCreated,
+    status_code=201,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["intent", "signature"],
+                        "properties": {
+                            "intent": {"type": "object", "description": "Protocol v0.1 Payment Intent"},
+                            "signature": {"type": "object", "description": "Ed25519 Intent signature envelope"},
+                        },
+                    }
+                }
+            },
+        }
+    },
+)
 async def create_payment_intent(
     request: Request,
     merchant: Merchant = Depends(require_scope("payment_intent:create")),
