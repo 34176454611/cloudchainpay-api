@@ -22,6 +22,7 @@ A production deployment requires:
 - A production PostgreSQL service with encrypted transport, backups, access controls, and tested restore procedures.
 - DATABASE_URL and POSTGRES_PASSWORD supplied by a secret manager.
 - ETHEREUM_RPC_URLS and TRON_RPC_URLS supplied outside source control.
+- RECEIPT_ISSUER_ID, RECEIPT_ISSUER_KEY_ID, and RECEIPT_ISSUER_PRIVATE_KEY_HEX supplied by a secret manager. Never use the public test-vector seed in production.
 - Two configured endpoints per chain. Operator independence must be established, not inferred from different URLs.
 - A shared rate limiter at the gateway or a distributed backend before running multiple API workers.
 - Centralized logs, metrics, alerting, request tracing, and retention policy.

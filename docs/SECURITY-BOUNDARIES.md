@@ -70,3 +70,12 @@ A transaction receipt or decoded transfer event supplied by a caller is not inde
 - Registry claims are marked UNAVAILABLE. No Registry contract address or claim is fabricated.
 - Request IDs, unified error responses, response no-store headers, and a process-local per-IP rate limiter are implemented. The limiter is not distributed and must be replaced or fronted by a shared gateway policy for multi-worker production.
 - Docker applies Alembic migrations before starting the API. Production DNS, TLS, hosting, monitoring, secret management, and live RPC credentials are not configured by this repository workflow.
+
+
+## Receipt issuer controls
+
+- Receipt JSON is validated against the vendored CloudChainPay Protocol v0.1 Payment Receipt JSON Schema.
+- Receipt content hashes use RFC 8785 canonicalization and the protocol-defined domain separator. A detached Ed25519 Receipt Issuer signature binds the canonical content hash, issuer ID, and key ID.
+- The Receipt Issuer private key is separate from merchant signing keys and must be supplied through a secret manager as RECEIPT_ISSUER_PRIVATE_KEY_HEX. There is no generated or hard-coded production key. Receipt issuance returns 503 when issuer configuration is absent or invalid.
+- The public key is embedded in issuer key-status evidence so the signature can be checked cryptographically. That embedded key is not a trust anchor; issuer authority remains INDETERMINATE until an independent issuer-key registry or equivalent trust source exists.
+- Receipt evidence manifests bind the canonical Intent, merchant signature, and settlement locator. The verifier checks item IDs, safe relative paths, byte lengths, and SHA-256 hashes.
