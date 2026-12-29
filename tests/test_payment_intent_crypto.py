@@ -157,3 +157,20 @@ def test_profile_hash_substitution_is_rejected():
     intent["payment_options"][0]["chain_profile_ref"]["profile_hash"] = "0" * 64
     with pytest.raises(ValueError):
         validate_intent(intent, merchant_id, key_id)
+
+
+def test_receipt_manifest_detects_settlement_locator_tampering():
+    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    receipt = build_preliminary_receipt(
+        {"intent": intent, "signature": signature},
+        {
+            "signing_key_id": key_id,
+            "signing_public_key": public_key,
+            "identity_status": "UNVERIFIED",
+        },
+        intent["payment_options"][0],
+        "0x" + "3" * 64,
+        0,
+    )
+    receipt["settlement"]["amount_base_units"] = "1"
+    assert any("content hash mismatch" in error for error in validate_manifest(receipt))
