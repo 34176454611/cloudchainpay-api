@@ -58,7 +58,7 @@ Request: POST /api/v1/payments/intents
       }
     }
 
-The placeholders are not literal protocol values. Derive Payment ID, recipient commitment, Intent Hash, and signature using the protocol algorithms and actual profile references.
+The placeholders are not literal protocol values. Derive Payment ID, recipient commitment, Intent Hash, and signature using the protocol algorithms and actual profile references. The signed `order_reference` is the merchant order idempotency key and is unique per merchant. Replaying the identical signed Intent returns the original Payment Intent with HTTP 200; submitting a different signed Intent for the same order_reference returns HTTP 409 `ORDER_REFERENCE_CONFLICT`. A duplicate Payment ID also returns HTTP 409.
 
 ## 5. Verify a submitted transaction
 
@@ -72,7 +72,7 @@ Request: POST /api/v1/payments/{payment_id}/verify
 
 Ethereum uses JSON-RPC. TRON uses FullNode/SolidityNode HTTP endpoints. Configure at least two endpoints for the relevant chain using ETHEREUM_RPC_URLS or TRON_RPC_URLS (comma-separated). The adapters check network identity, transaction/receipt data, exact transfer contract, recipient, raw amount, event index, and chain-specific finality observations.
 
-A matching RPC observation is not sufficient to return VERIFIED. The current vendored profiles are candidates and source independence/finality policy gates remain open. The current expected result for these profiles is INDETERMINATE. The latest verification report is persisted on the Payment Intent. GET /api/v1/payments/{payment_id}/status returns intent_status, verification_status, and payment_status. GET /api/v1/payments/{payment_id}/verifications returns the persisted verification-attempt history for each Payment Option. payment_status remains UNCONFIRMED unless every mandatory verification gate has produced VERIFIED.
+A matching RPC observation is not sufficient to return VERIFIED. The current vendored profiles are candidates and source independence/finality policy gates remain open. The current expected result for these profiles is INDETERMINATE. The latest verification report is persisted on the Payment Intent. GET /api/v1/payments/{payment_id}/status returns intent_status, verification_status, and payment_status. GET /api/v1/payments/{payment_id}/verifications returns the persisted verification-attempt history for each Payment Option. payment_status remains UNCONFIRMED unless a Payment Option reaches VERIFIED after every mandatory verification gate. Overall verification is aggregated across alternative options: any VERIFIED option keeps the payment VERIFIED; REJECTED is returned only when every option has a latest REJECTED result; otherwise an attempted but unresolved payment remains INDETERMINATE.
 
 ## 6. Issue and verify a preliminary receipt
 
