@@ -29,6 +29,8 @@ CloudChainPay API is the Python MVP service for merchant authentication, signed 
 
 - GET /health, GET /ready
 - POST /api/v1/merchants, GET /api/v1/merchants/{merchant_id}
+- POST /api/v1/merchants/identity/verify
+- POST /api/v1/merchants/me/identity-challenges, POST /api/v1/merchants/me/identity-challenges/{challenge_id}/verify
 - POST /api/v1/merchants/me/status
 - POST /api/v1/merchants/me/api-keys, GET /api/v1/merchants/me/api-keys, DELETE /api/v1/merchants/me/api-keys/{api_key_id}
 - POST /api/v1/payments/intents, GET /api/v1/payments/{payment_id}, GET /api/v1/payments/{payment_id}/status
@@ -41,7 +43,7 @@ See docs/MERCHANT-INTEGRATION.md for request formats and examples, docs/DEPLOYME
 
 The repository vendors the protocol repository's Ethereum Mainnet, TRON Mainnet, Ethereum USDT, and TRON USDT candidate profile documents. They are explicitly marked candidate. The API validates exact profile identifiers, versions, chain bindings, asset identifiers, decimals, and domain-separated content hashes. It returns INDETERMINATE for production payment verification while a required profile is not frozen.
 
-The RPC adapters are read-only and require two configured endpoints. Even matching responses are not promoted to VERIFIED while source independence and finality policies remain unresolved. Merchant identity remains UNVERIFIED until domain-control and identity-binding evidence is implemented. Registry claims are not represented as deployed.
+The RPC adapters are read-only and require two configured endpoints. Even matching responses are not promoted to VERIFIED while source independence and finality policies remain unresolved. Paired DNS/HTTPS domain control can be recorded as DOMAIN_CONTROL_VERIFIED. Full merchant identity remains unverified until trusted identity-anchor bootstrap and Registry identity binding are independently established. Registry claims are not represented as deployed.
 
 The rate limiter is process-local. Production deployments with multiple API workers must enforce shared rate limiting at the gateway or add a shared coordination backend.
 

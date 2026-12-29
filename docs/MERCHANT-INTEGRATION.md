@@ -131,3 +131,16 @@ The verifier requires the DNS TXT value and HTTPS document to match the same sto
 Successful dual proof sets `identity_status=DOMAIN_CONTROL_VERIFIED`; the merchant remains `PENDING`. This is intentional. Full protocol identity verification still requires a signed Merchant Identity Record, Registry Authority proof, a verifiable Registry transaction, and Registry finality. Those steps are not yet implemented, so domain control alone cannot activate payment operations. DNS/HTTPS observations also do not establish legal-entity ownership or permanent domain control.
 
 Only a SHA-256 hash of the challenge value is stored. New challenges supersede earlier pending challenges.
+
+
+## Third-party Merchant Identity Record verification
+
+Submit an ordered identity record history to `POST /api/v1/merchants/identity/verify`:
+
+    {
+      "records": ["<ordered signed Merchant Identity Record v0.1 objects>"]
+    }
+
+The verifier validates the published JSON Schema, Ed25519 identity-anchor signatures, record hashes, contiguous identity versions, predecessor links, authority epoch transitions, domain-challenge non-reuse, and merchant signing-key lifecycle. Invalid schema, signatures, or history return a structured `REJECTED` report.
+
+A cryptographically valid history returns `INDETERMINATE`, not `VERIFIED`. The endpoint does not bootstrap trust in a self-declared identity anchor, reacquire DNS/HTTPS evidence references, authenticate a Registry deployment, or prove Registry event inclusion/finality. It also does not establish legal-entity/KYB identity. Consumers must preserve these unresolved checks.
