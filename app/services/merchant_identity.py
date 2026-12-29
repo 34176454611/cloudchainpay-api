@@ -3,6 +3,7 @@ import ipaddress
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import dns.exception
 import dns.resolver
@@ -118,4 +119,35 @@ async def verify_https_challenge(
                 )
     except (httpx.HTTPError, ValueError, TypeError, json.JSONDecodeError, OSError,
             dns.exception.DNSException):
+        return False
+
+
+async def verify_domain_binding(merchant_id: str, binding: dict) -> bool:
+    """Reacquire the latest signed record's DNS and HTTPS challenge while it is live."""
+    try:
+        if not merchant_id.startswith("dns:"):
+            return False
+        if not {"https", "dns_txt"}.issubset(set(binding["methods"])):
+            return False
+        domain = merchant_id.removeprefix("dns:")
+        challenge_value = binding["challenge_value"]
+        expires_at = datetime.strptime(
+            binding["expires_at"], "%Y-%m-%dT%H:%M:%SZ"
+        ).replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
+            return False
+        challenge_id = binding["challenge_id"]
+        challenge = SimpleNamespace(
+            status="PENDING",
+            expires_at=expires_at,
+            txt_name=f"_cloudchainpay-challenge.{domain}",
+            token_hash=hashlib.sha256(challenge_value.encode("ascii")).hexdigest(),
+        )
+        dns_ok = verify_dns_challenge(challenge, challenge_value)
+        if not dns_ok:
+            return False
+        return await verify_https_challenge(
+            domain, merchant_id, challenge_id, challenge_value, expires_at
+        )
+    except (KeyError, TypeError, ValueError):
         return False

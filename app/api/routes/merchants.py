@@ -31,7 +31,7 @@ from app.services.merchant_identity import (
     challenge_value_matches,
     create_dns_challenge,
     verify_dns_challenge,
-    verify_https_challenge,
+    verify_https_challenge,\n    verify_domain_binding,
 )
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
@@ -259,7 +259,7 @@ async def verify_identity_challenge(
 
 
 @router.post("/identity/verify")
-def verify_merchant_identity_history(payload: MerchantIdentityVerifyRequest):
+async def verify_merchant_identity_history(payload: MerchantIdentityVerifyRequest):
     try:
         for record in payload.records:
             IDENTITY_RECORD_VALIDATOR.validate(record)
@@ -276,6 +276,12 @@ def verify_merchant_identity_history(payload: MerchantIdentityVerifyRequest):
             "reason_code": "IDENTITY_RECORD_CRYPTOGRAPHIC_OR_HISTORY_INVALID",
             "message": str(exc),
         }
+    domain_control_verified = await verify_domain_binding(
+        history["merchant_id"], payload.records[-1]["domain_binding"]
+    )
+    history["domain_control_status"] = (
+        "VERIFIED" if domain_control_verified else "INDETERMINATE"
+    )
     return {
         "status": "INDETERMINATE",
         "merchant_id": history["merchant_id"],
@@ -287,8 +293,8 @@ def verify_merchant_identity_history(payload: MerchantIdentityVerifyRequest):
             {"check": "identity_anchor_signature_and_history", "status": "PASSED"},
             {
                 "check": "domain_control_evidence",
-                "status": "NOT_VERIFIED",
-                "reason": "Evidence references are present but DNS TXT and HTTPS observations are not independently reacquired here.",
+                "status": "PASSED" if domain_control_verified else "NOT_VERIFIED",
+                "reason": None if domain_control_verified else "Latest DNS TXT/HTTPS challenge could not be reacquired or has expired.",
             },
             {
                 "check": "registry_event_and_finality",
