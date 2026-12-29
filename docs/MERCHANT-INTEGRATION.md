@@ -107,7 +107,7 @@ The option uses a TRC-20 transfer binding profile and the TRON solidified-block 
 API key expiry: when creating a key through POST /api/v1/merchants/me/api-keys, include `expires_in_seconds` (60–31536000). The response includes `expires_at`. Omit the field only when a non-expiring key is intentionally required.
 
 
-## 2. Prove merchant domain control
+## Merchant domain-control proof
 
 Protocol v0.1 requires both HTTPS and DNS TXT challenges to contain the same unique 256-bit value.
 
@@ -126,7 +126,7 @@ Protocol v0.1 requires both HTTPS and DNS TXT challenges to contain the same uni
 
 4. Call `POST /api/v1/merchants/me/identity-challenges/{challenge_id}/verify` with `{"challenge_value":"[same 64-character value]"}`.
 
-The verifier requires the DNS TXT value and HTTPS document to match the same stored challenge. HTTPS verification requires a valid TLS certificate, a public DNS destination, no redirects, a response peer IP matching the prevalidated DNS answers, and the expected document fields. Responses are limited to 16 KiB.
+The verifier requires the DNS TXT value and HTTPS document to match the same stored challenge. Unless DNSSEC is separately validated, the DNS response is not a cryptographically authenticated DNS proof. HTTPS verification requires a valid TLS certificate, a public DNS destination, no redirects, a response peer IP matching the prevalidated DNS answers, and the expected document fields. Responses are limited to 16 KiB.
 
 Successful dual proof sets `identity_status=DOMAIN_CONTROL_VERIFIED`; the merchant remains `PENDING`. This is intentional. Full protocol identity verification still requires a signed Merchant Identity Record, Registry Authority proof, a verifiable Registry transaction, and Registry finality. Those steps are not yet implemented, so domain control alone cannot activate payment operations. DNS/HTTPS observations also do not establish legal-entity ownership or permanent domain control.
 

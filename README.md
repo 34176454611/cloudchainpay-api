@@ -48,3 +48,6 @@ The rate limiter is process-local. Production deployments with multiple API work
 ## Branch policy
 
 Active development is on develop. main remains the production baseline and is not modified by this implementation workflow.
+
+
+Merchant onboarding requires the paired DNS TXT and HTTPS domain-control challenge described in [the Merchant Integration Guide](docs/MERCHANT-INTEGRATION.md). Domain control alone does not activate a merchant; full identity activation remains gated on Registry identity binding.
