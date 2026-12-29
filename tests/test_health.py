@@ -20,6 +20,9 @@ def test_openapi_is_available():
     response = client.get("/openapi.json")
     assert response.status_code == 200
     assert response.json()["info"]["version"] == "0.1.0"
+    schema = response.json()
+    assert "requestBody" in schema["paths"]["/api/v1/payments/intents"]["post"]
+    assert "requestBody" in schema["paths"]["/api/v1/receipts/verify"]["post"]
 
 
 def test_process_local_rate_limit_returns_structured_429():
