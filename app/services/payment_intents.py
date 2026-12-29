@@ -212,6 +212,8 @@ def verify_intent_signature(intent: dict, envelope: dict, public_key_b64: str,
         _require(len(signature) == 64 and base64.b64encode(signature).decode("ascii") == envelope["signature"],
                  "signature must be canonical Base64 of 64 bytes")
         _require(len(public_key) == 32, "merchant public key must be 32 bytes")
+        _require(base64.b64encode(public_key).decode("ascii") == public_key_b64,
+                 "merchant public key must use canonical Base64")
         key_id_bytes = key_id.encode("ascii")
         message = SIGN_DOMAIN + digest + len(key_id_bytes).to_bytes(2, "big") + key_id_bytes
         Ed25519PublicKey.from_public_bytes(public_key).verify(signature, message)

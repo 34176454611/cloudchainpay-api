@@ -59,7 +59,17 @@ async def verify_receipt(request: Request):
             raise ValueError("receipt is missing required protocol fields")
         if receipt["receipt_version"] != "0.1" or receipt["protocol_version"] != "0.1":
             raise ValueError("unsupported receipt or protocol version")
+        try:
+            uuid.UUID(receipt["receipt_id"])
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("receipt_id must be a UUID") from exc
+        if not isinstance(receipt["receipt_revision"], int) or receipt["receipt_revision"] < 1:
+            raise ValueError("receipt_revision must be a positive integer")
+        if receipt["merchant_id"] != receipt["intent"]["merchant_id"]:
+            raise ValueError("receipt Merchant ID does not match signed Intent")
         key_ref = receipt["merchant_key_reference"]
+        if key_ref["signing_algorithm"] != "Ed25519":
+            raise ValueError("unsupported merchant signing algorithm")
         key_id = key_ref["key_id"]
         validate_intent(
             receipt["intent"], receipt["merchant_id"], key_id, require_unexpired=False
@@ -88,6 +98,26 @@ async def verify_receipt(request: Request):
             raise ValueError("receipt settlement recipient does not match signed option")
         if settlement["amount_base_units"] != option["amount_base_units"]:
             raise ValueError("receipt settlement amount does not match signed option")
+        if (
+            binding["mode"] != "ADDRESS_BINDING"
+            or binding["expected_recipient"] != option["recipient"]
+            or binding["expected_asset"] != option["asset_ref"]
+            or binding["expected_amount_base_units"] != option["amount_base_units"]
+        ):
+            raise ValueError("receipt binding expectations do not match signed option")
+        if (
+            receipt["profile_context"]["chain_profile_id"] != chain["profile_id"]
+            or receipt["profile_context"]["chain_profile_version"] != chain["profile_version"]
+            or receipt["profile_context"]["asset_profile_id"] != asset["profile_id"]
+            or receipt["profile_context"]["asset_profile_version"] != asset["profile_version"]
+        ):
+            raise ValueError("receipt profile context does not match exact profile references")
+        if (
+            not _transaction_id_valid(option["chain_ref"], settlement["transaction_id"])
+            or not isinstance(settlement["event_index"], int)
+            or settlement["event_index"] < 0
+        ):
+            raise ValueError("receipt settlement locator is malformed")
         locator = binding["transfer_locator"]
         if (
             locator["chain_ref"] != settlement["chain_ref"]
