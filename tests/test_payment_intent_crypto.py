@@ -256,7 +256,7 @@ def test_public_receipt_verifier_rejects_tampered_signature():
     attach_receipt_issuer_attestation(
         receipt, "cloudchainpay-api-test", "receipt-test-key", bytes(range(32)).hex()
     )
-    receipt["merchant_signature"]["signature"] = "A" * 88
+    receipt["merchant_signature"]["signature"] = "A" * 86 + "=="
     response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})
     assert response.status_code == 200
     assert response.json()["status"] == "REJECTED"

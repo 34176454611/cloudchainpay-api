@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from app.schemas.receipt_schema import validate_receipt_schema
 from app.services.receipt_crypto import (
     canonicalize_receipt_content,
     compute_receipt_content_hash,
@@ -13,6 +14,7 @@ def test_receipt_crypto_matches_protocol_v0_1_known_answer_vector():
     vector_path = Path(__file__).parent / "vectors" / "receipt-crypto-v0.1.json"
     vector = json.loads(vector_path.read_text(encoding="utf-8"))
     receipt = vector["receipt"]
+    validate_receipt_schema(receipt)
     assert canonicalize_receipt_content(receipt).decode("utf-8") == vector["canonical_receipt_content_utf8"]
     assert compute_receipt_content_hash(receipt).hex() == vector["content_hash"]
     public_key = bytes.fromhex(vector["public_key_hex"])
