@@ -1,6 +1,7 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -96,6 +97,26 @@ async def create_payment_intent(
         ) from exc
 
     payment_id = payload.intent["payment_id"]
+    order_reference = payload.intent["order_reference"]
+    existing_order = db.scalar(
+        select(PaymentIntent).where(
+            PaymentIntent.merchant_pk == merchant.id,
+            PaymentIntent.order_reference == order_reference,
+        )
+    )
+    if existing_order is not None:
+        if existing_order.intent_hash == digest:
+            return JSONResponse(
+                status_code=200,
+                content=PaymentIntentCreated(
+                    payment_id=existing_order.payment_id,
+                    intent_hash=existing_order.intent_hash,
+                    status=existing_order.status,
+                    verification_status=existing_order.verification_status,
+                    created_at=existing_order.created_at.isoformat(),
+                ).model_dump(),
+            )
+        raise HTTPException(status_code=409, detail={"code": "ORDER_REFERENCE_CONFLICT"})
     existing = db.scalar(select(PaymentIntent).where(PaymentIntent.payment_id == payment_id))
     if existing is not None:
         raise HTTPException(status_code=409, detail={"code": "PAYMENT_INTENT_ALREADY_EXISTS"})
@@ -116,6 +137,25 @@ async def create_payment_intent(
         db.refresh(record)
     except IntegrityError as exc:
         db.rollback()
+        existing_order = db.scalar(
+            select(PaymentIntent).where(
+                PaymentIntent.merchant_pk == merchant.id,
+                PaymentIntent.order_reference == order_reference,
+            )
+        )
+        if existing_order is not None:
+            if existing_order.intent_hash == digest:
+                return JSONResponse(
+                    status_code=200,
+                    content=PaymentIntentCreated(
+                        payment_id=existing_order.payment_id,
+                        intent_hash=existing_order.intent_hash,
+                        status=existing_order.status,
+                        verification_status=existing_order.verification_status,
+                        created_at=existing_order.created_at.isoformat(),
+                    ).model_dump(),
+                )
+            raise HTTPException(status_code=409, detail={"code": "ORDER_REFERENCE_CONFLICT"}) from exc
         raise HTTPException(
             status_code=409,
             detail={"code": "PAYMENT_INTENT_ALREADY_EXISTS"},
