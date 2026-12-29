@@ -223,7 +223,7 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
             headers=auth,
             json={
                 "option_id": "ethereum-usdt",
-                "transaction_id": "0x" + "a" * 64,
+                "transaction_id": "0x" + "b" * 64,
                 "event_index": 0,
             },
         )
@@ -236,6 +236,8 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         assert fetched_receipt.json()["receipt_id"] == receipt_id
         assert fetched_receipt.json()["content_hash"]["algorithm"] == "SHA-256"
         assert fetched_receipt.json()["issuer_signature"]["algorithm"] == "Ed25519"
+        assert fetched_receipt.json()["settlement"]["transaction_id"] == "0x" + "b" * 64
+        assert fetched_receipt.json()["verification"][0]["report"] is None
         assert fetched_receipt.json()["issuer_key_status_evidence"]["authority_status"] == "UNVERIFIED"
 
         third_party = client.post(
