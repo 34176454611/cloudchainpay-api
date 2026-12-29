@@ -5,7 +5,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from app.profiles.catalog import load_catalog, profile_content_hash\nfrom app.services.payment_intents import (
+from app.profiles.catalog import load_catalog, profile_content_hash
+from app.services.payment_intents import (
     compute_intent_hash,
     derive_payment_id,
     derive_recipient_commitment,
