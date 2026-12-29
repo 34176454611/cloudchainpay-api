@@ -26,6 +26,7 @@ from app.schemas.merchant import (
     MerchantIdentityVerifyRequest,
 )
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
+from app.services.merchant_identity_records import validate_identity_record_chain
 from app.services.merchant_identity import (
     challenge_value_matches,
     create_dns_challenge,
