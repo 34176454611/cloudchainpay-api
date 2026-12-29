@@ -1,5 +1,6 @@
 import base64
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -9,7 +10,13 @@ from sqlalchemy import text
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.api_key import ApiKey
+from app.profiles.catalog import load_catalog, profile_content_hash
 from app.services.api_keys import hash_api_key
+from app.services.payment_intents import (
+    compute_intent_hash,
+    derive_payment_id,
+    derive_recipient_commitment,
+)
 
 client = TestClient(app)
 
@@ -22,58 +29,158 @@ def _clear_database():
         db.commit()
 
 
-def test_merchant_registration_api_key_hash_scope_and_revocation():
+def test_merchant_payment_intent_verification_receipt_and_key_lifecycle():
     _clear_database()
-    public_key = Ed25519PrivateKey.generate().public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
-    response = client.post(
-        "/api/v1/merchants",
-        json={
-            "display_name": "Integration Merchant",
-            "domain": "integration.example.com",
-            "signing_key_id": "primary",
-            "signing_public_key": base64.b64encode(public_key).decode("ascii"),
-        },
-    )
-    assert response.status_code == 201
-    created = response.json()
-    raw_key = created["api_key"]
-    assert created["identity_status"] == "UNVERIFIED"
+    try:
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        response = client.post(
+            "/api/v1/merchants",
+            json={
+                "display_name": "Integration Merchant",
+                "domain": "integration.example.com",
+                "signing_key_id": "primary",
+                "signing_public_key": base64.b64encode(public_key).decode("ascii"),
+            },
+        )
+        assert response.status_code == 201
+        created = response.json()
+        raw_key = created["api_key"]
+        merchant_id = created["merchant_id"]
+        assert created["identity_status"] == "UNVERIFIED"
 
-    with SessionLocal() as db:
-        record = db.query(ApiKey).filter_by(merchant_pk=uuid.UUID(created["merchant_pk"])).one()
-        assert record.key_hash == hash_api_key(raw_key)
-        assert raw_key not in record.key_hash
+        with SessionLocal() as db:
+            record = db.query(ApiKey).filter_by(
+                merchant_pk=uuid.UUID(created["merchant_pk"])
+            ).one()
+            assert record.key_hash == hash_api_key(raw_key)
+            assert raw_key not in record.key_hash
 
-    auth = {"Authorization": f"Bearer {raw_key}"}
-    merchant = client.get(
-        f"/api/v1/merchants/{created['merchant_id']}",
-        headers=auth,
-    )
-    assert merchant.status_code == 200
-    assert merchant.json()["merchant_id"] == created["merchant_id"]
+        auth = {"Authorization": f"Bearer {raw_key}"}
+        merchant = client.get(f"/api/v1/merchants/{merchant_id}", headers=auth)
+        assert merchant.status_code == 200
 
-    new_key = client.post(
-        "/api/v1/merchants/me/api-keys",
-        headers=auth,
-        json={"scopes": ["merchant:read"]},
-    )
-    assert new_key.status_code == 201
-    limited_auth = {"Authorization": f"Bearer {new_key.json()['api_key']}"}
-    forbidden = client.get("/api/v1/merchants/me/api-keys", headers=limited_auth)
-    assert forbidden.status_code == 403
-    assert forbidden.json()["error"]["code"] == "INSUFFICIENT_API_KEY_SCOPE"
+        chain = load_catalog()["eip155.ethereum-mainnet"]
+        asset = load_catalog()["asset.usdt.ethereum"]
+        nonce = "12" * 16
+        order_reference = "integration-order-001"
+        recipient = "0x1111111111111111111111111111111111111111"
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        intent = {
+            "protocol_version": "0.1",
+            "merchant_id": merchant_id,
+            "payment_id": derive_payment_id(merchant_id, order_reference, bytes.fromhex(nonce)),
+            "order_reference": order_reference,
+            "order_nonce": nonce,
+            "payment_nonce": "34" * 16,
+            "payment_options": [{
+                "option_id": "ethereum-usdt",
+                "chain_ref": chain["chain_ref"],
+                "chain_profile_ref": {
+                    "profile_id": chain["profile_id"],
+                    "profile_version": chain["profile_version"],
+                    "profile_hash": profile_content_hash(chain, "chain"),
+                },
+                "asset_ref": {
+                    "profile_id": asset["profile_id"],
+                    "profile_version": asset["profile_version"],
+                    "profile_hash": profile_content_hash(asset, "asset"),
+                    "standard": asset["asset_standard"],
+                    "identifier": asset["asset_identifier"],
+                    "decimals": asset["decimals"],
+                },
+                "recipient": recipient,
+                "amount_base_units": "2500000",
+                "binding_profile": "evm-erc20-transfer-v0.1",
+                "finality_profile": "ethereum-mainnet-finalized-v0.1",
+                "recipient_commitment": derive_recipient_commitment(chain["chain_ref"], recipient),
+            }],
+            "issued_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "expires_at": (now + timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        digest = compute_intent_hash(intent)
+        key_id = "primary"
+        signing_message = (
+            b"CCP-INTENT-SIGN-V1\x00"
+            + digest
+            + len(key_id).to_bytes(2, "big")
+            + key_id.encode("ascii")
+        )
+        envelope = {
+            "intent": intent,
+            "signature": {
+                "signature_version": "0.1",
+                "signature_algorithm": "Ed25519",
+                "key_id": key_id,
+                "intent_hash": digest.hex(),
+                "signature": base64.b64encode(private_key.sign(signing_message)).decode("ascii"),
+            },
+        }
 
-    revoked = client.delete(
-        f"/api/v1/merchants/me/api-keys/{new_key.json()['api_key_id']}",
-        headers=auth,
-    )
-    assert revoked.status_code == 204
-    after_revoke = client.get(
-        f"/api/v1/merchants/{created['merchant_id']}",
-        headers=limited_auth,
-    )
-    assert after_revoke.status_code == 401
-    _clear_database()
+        created_intent = client.post(
+            "/api/v1/payments/intents", headers=auth, json=envelope
+        )
+        assert created_intent.status_code == 201
+        payment_id = created_intent.json()["payment_id"]
+        assert payment_id == intent["payment_id"]
+
+        chain_result = client.post(
+            f"/api/v1/payments/{payment_id}/verify",
+            headers=auth,
+            json={
+                "option_id": "ethereum-usdt",
+                "transaction_id": "0x" + "a" * 64,
+                "event_index": 0,
+            },
+        )
+        assert chain_result.status_code == 200
+        assert chain_result.json()["status"] == "INDETERMINATE"
+        assert chain_result.json()["report"]["reason_code"] == "PROFILE_NOT_FROZEN"
+
+        receipt_result = client.post(
+            f"/api/v1/receipts/payments/{payment_id}",
+            headers=auth,
+            json={
+                "option_id": "ethereum-usdt",
+                "transaction_id": "0x" + "a" * 64,
+                "event_index": 0,
+            },
+        )
+        assert receipt_result.status_code == 201
+        receipt_id = receipt_result.json()["receipt_id"]
+        assert receipt_result.json()["verification_status"] == "INDETERMINATE"
+
+        fetched_receipt = client.get(f"/api/v1/receipts/{receipt_id}", headers=auth)
+        assert fetched_receipt.status_code == 200
+        assert fetched_receipt.json()["receipt_id"] == receipt_id
+
+        third_party = client.post(
+            "/api/v1/receipts/verify",
+            json={"receipt": fetched_receipt.json()},
+        )
+        assert third_party.status_code == 200
+        assert third_party.json()["status"] == "INDETERMINATE"
+
+        new_key = client.post(
+            "/api/v1/merchants/me/api-keys",
+            headers=auth,
+            json={"scopes": ["merchant:read"]},
+        )
+        assert new_key.status_code == 201
+        limited_auth = {"Authorization": f"Bearer {new_key.json()['api_key']}"}
+        forbidden = client.get("/api/v1/merchants/me/api-keys", headers=limited_auth)
+        assert forbidden.status_code == 403
+        assert forbidden.json()["error"]["code"] == "INSUFFICIENT_API_KEY_SCOPE"
+
+        revoked = client.delete(
+            f"/api/v1/merchants/me/api-keys/{new_key.json()['api_key_id']}",
+            headers=auth,
+        )
+        assert revoked.status_code == 204
+        after_revoke = client.get(f"/api/v1/merchants/{merchant_id}", headers=limited_auth)
+        assert after_revoke.status_code == 401
+    finally:
+        _clear_database()
