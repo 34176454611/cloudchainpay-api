@@ -85,3 +85,10 @@ A third party can submit the receipt to POST /api/v1/receipts/verify. This imple
 - Use HTTPS in production.
 - The process-local rate limiter is a development baseline, not a distributed rate-limit solution.
 - Do not treat an API status as a substitute for independently checking receipt evidence.
+
+
+## TRON Mainnet option
+
+A TRON payment option uses the protocol's TRON Mainnet Chain Profile and TRON USDT Asset Profile. Its chain reference is `tron:728126428`, its asset standard is `trc20`, and the recipient must use the profile's accepted canonical representation. The profile identifier is `tron.mainnet`; the USDT asset profile identifier is `asset.usdt.tron`. The profile version and content hash must be copied from the exact vendored profile documents and computed using the protocol-defined domain-separated JCS content-hash algorithm. Do not copy a guessed hash.
+
+The option uses a TRC-20 transfer binding profile and the TRON solidified-block finality profile. Configure two TRON RPC base URLs in `TRON_RPC_URLS`. The current profile remains `candidate`, so the verification API intentionally returns `INDETERMINATE` until the profile is frozen and source/finality policies are approved.
