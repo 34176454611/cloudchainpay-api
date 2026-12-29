@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.routes.merchants import router as merchants_router
 from app.api.routes.payment_intents import router as payment_intents_router
+from app.api.routes.receipts import router as receipts_router
 from app.core.config import get_settings
 from app.db.session import engine
 
@@ -18,6 +19,7 @@ app = FastAPI(
 )
 app.include_router(merchants_router, prefix=settings.api_prefix)
 app.include_router(payment_intents_router, prefix=settings.api_prefix)
+app.include_router(receipts_router, prefix=settings.api_prefix)
 
 
 @app.middleware("http")

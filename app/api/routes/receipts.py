@@ -1,0 +1,171 @@
+from datetime import datetime, timezone
+import re
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import require_scope
+from app.db.session import get_db
+from app.models.merchant import Merchant
+from app.models.payment_intent import PaymentIntent
+from app.models.receipt import Receipt
+from app.profiles.catalog import validate_payment_option_profiles
+from app.schemas.receipt import ReceiptCreateRequest, ReceiptCreated, ReceiptVerifyRequest
+from app.services.payment_intents import validate_intent, verify_intent_signature
+from app.services.receipts import build_preliminary_receipt, validate_manifest
+
+router = APIRouter(prefix="/receipts", tags=["receipts"])
+
+
+def _transaction_id_valid(chain_ref: str, transaction_id: str) -> bool:
+    if chain_ref == "eip155:1":
+        return re.fullmatch(r"0x[0-9a-fA-F]{64}", transaction_id) is not None
+    if chain_ref == "tron:728126428":
+        return re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}", transaction_id) is not None
+    return False
+
+
+@router.post("/verify")
+def verify_receipt(payload: ReceiptVerifyRequest):
+    receipt = payload.receipt
+    try:
+        required = {
+            "receipt_version", "protocol_version", "receipt_id", "receipt_revision",
+            "payment_id", "merchant_id", "intent", "intent_hash", "merchant_signature",
+            "merchant_key_reference", "evidence_manifest", "verification",
+        }
+        if not required.issubset(receipt):
+            raise ValueError("receipt is missing required protocol fields")
+        if receipt["receipt_version"] != "0.1" or receipt["protocol_version"] != "0.1":
+            raise ValueError("unsupported receipt or protocol version")
+        key_ref = receipt["merchant_key_reference"]
+        key_id = key_ref["key_id"]
+        validate_intent(receipt["intent"], receipt["merchant_id"], key_id)
+        digest = verify_intent_signature(
+            receipt["intent"],
+            receipt["merchant_signature"],
+            key_ref["public_key"],
+            key_id,
+        )
+        if digest != receipt["intent_hash"] or receipt["intent"]["payment_id"] != receipt["payment_id"]:
+            raise ValueError("receipt intent binding or Intent Hash mismatch")
+        manifest_errors = validate_manifest(receipt)
+        if manifest_errors:
+            raise ValueError("; ".join(manifest_errors))
+        option_id = receipt.get("selected_option_id")
+        options = receipt["intent"]["payment_options"]
+        option = next((item for item in options if item["option_id"] == option_id), None)
+        if option is None:
+            raise ValueError("receipt selected option is not present in signed Intent")
+        chain, asset = validate_payment_option_profiles(option)
+    except (ValueError, TypeError, KeyError) as exc:
+        return {
+            "status": "REJECTED",
+            "verification_policy": "cloudchainpay-mvp-v0.1",
+            "checks": [{"check": "receipt_integrity_and_signature", "status": "FAILED", "reason": str(exc)}],
+        }
+
+    checks = [
+        {"check": "receipt_integrity_and_signature", "status": "PASSED"},
+        {"check": "payment_id_derivation", "status": "PASSED"},
+        {"check": "chain_profile_eligibility", "status": "INDETERMINATE",
+         "profile_status": chain.get("status")},
+        {"check": "asset_profile_eligibility", "status": "INDETERMINATE",
+         "profile_status": asset.get("status")},
+        {"check": "merchant_identity", "status": "INDETERMINATE",
+         "reason": "Embedded key reference is not a domain identity proof."},
+        {"check": "blockchain_transfer", "status": "NOT_PERFORMED",
+         "reason": "No independent RPC evidence package is present."},
+        {"check": "registry_claim", "status": "NOT_PERFORMED",
+         "reason": "Registry is not deployed."},
+        {"check": "finality", "status": "NOT_PERFORMED",
+         "reason": "Finality profile is not frozen."},
+    ]
+    return {
+        "status": "INDETERMINATE",
+        "verification_policy": "cloudchainpay-mvp-v0.1",
+        "verifier_capability": "PARTIAL_RECEIPT_INTEGRITY_AND_SIGNATURE",
+        "checks": checks,
+        "limitations": [
+            "Cryptographic validity of the embedded Intent does not prove merchant domain ownership.",
+            "No blockchain transaction or transfer event was independently acquired or verified.",
+            "No Registry claim or finality proof was verified.",
+        ],
+    }
+
+
+@router.get("/{receipt_id}")
+def get_receipt(
+    receipt_id: UUID,
+    merchant: Merchant = Depends(require_scope("receipt:read")),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(Receipt)
+        .join(PaymentIntent, Receipt.payment_intent_pk == PaymentIntent.id)
+        .where(Receipt.id == receipt_id, PaymentIntent.merchant_pk == merchant.id)
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail={"code": "RECEIPT_NOT_FOUND"})
+    return record.receipt_document
+
+
+@router.post("/payments/{payment_id}", response_model=ReceiptCreated, status_code=201)
+def create_receipt(
+    payment_id: str,
+    payload: ReceiptCreateRequest,
+    merchant: Merchant = Depends(require_scope("receipt:create")),
+    db: Session = Depends(get_db),
+):
+    intent_record = db.scalar(
+        select(PaymentIntent).where(
+            PaymentIntent.payment_id == payment_id,
+            PaymentIntent.merchant_pk == merchant.id,
+        )
+    )
+    if intent_record is None:
+        raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
+    intent = intent_record.envelope["intent"]
+    option = next(
+        (item for item in intent["payment_options"] if item["option_id"] == payload.option_id),
+        None,
+    )
+    if option is None:
+        raise HTTPException(status_code=422, detail={"code": "PAYMENT_OPTION_NOT_FOUND"})
+    if not _transaction_id_valid(option["chain_ref"], payload.transaction_id):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_TRANSACTION_ID"})
+
+    try:
+        validate_payment_option_profiles(option)
+        document = build_preliminary_receipt(
+            intent_record.envelope,
+            {
+                "signing_key_id": merchant.signing_key_id,
+                "signing_public_key": merchant.signing_public_key,
+                "identity_status": merchant.identity_status,
+            },
+            option,
+            payload.transaction_id,
+            payload.event_index,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_PROFILE_REFERENCE"}) from exc
+
+    record = Receipt(
+        payment_intent_pk=intent_record.id,
+        revision=1,
+        verification_status="INDETERMINATE",
+        receipt_document=document,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return ReceiptCreated(
+        receipt_id=str(record.id),
+        payment_id=payment_id,
+        revision=record.revision,
+        verification_status=record.verification_status,
+        created_at=record.created_at.isoformat(),
+    )
