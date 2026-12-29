@@ -16,6 +16,24 @@ The implementation must distinguish RPC availability, transaction execution succ
 
 Protocol repositories are compatibility references only during MVP delivery. This repository owns the API service implementation.
 
-## Development
+## Local development
 
-Active implementation branch: `develop` (to be created after repository initialization).
+1. Copy `.env.example` to `.env` and set a non-default database password.
+2. Start the API and PostgreSQL:
+
+   ```bash
+   docker compose up --build
+   ```
+
+3. Open the OpenAPI page at `http://localhost:8000/docs`.
+4. Run tests locally:
+
+   ```bash
+   python -m pip install -e ".[dev]"
+   pytest
+   ruff check app tests
+   ```
+
+The current foundation exposes `GET /health` and `GET /ready`. Business endpoints are added in the subsequent MVP phases.
+
+Active implementation branch: `develop`.
