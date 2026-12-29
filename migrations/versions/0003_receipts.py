@@ -21,7 +21,7 @@ def upgrade() -> None:
         sa.Column("revision", sa.Integer(), nullable=False),
         sa.Column("verification_status", sa.String(length=24), nullable=False),
         sa.Column("receipt_document", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.ForeignKeyConstraint(["payment_intent_pk"], ["payment_intents.id"], ondelete="RESTRICT"),
         sa.UniqueConstraint("payment_intent_pk", "revision", name="uq_receipts_payment_revision"),
     )

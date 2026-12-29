@@ -24,8 +24,8 @@ def upgrade() -> None:
         sa.Column("signing_public_key", sa.String(length=64), nullable=False),
         sa.Column("status", sa.String(length=24), nullable=False),
         sa.Column("identity_status", sa.String(length=24), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
     op.create_index("ix_merchants_merchant_id", "merchants", ["merchant_id"], unique=True)
     op.create_table(
