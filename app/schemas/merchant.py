@@ -73,6 +73,7 @@ class MerchantRead(BaseModel):
 
 class ApiKeyCreate(BaseModel):
     scopes: list[str] | None = Field(default=None, max_length=16)
+    expires_in_seconds: int | None = Field(default=None, ge=60, le=31536000)
 
 
 class MerchantStatusUpdate(BaseModel):

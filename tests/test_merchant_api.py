@@ -255,9 +255,10 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         new_key = client.post(
             "/api/v1/merchants/me/api-keys",
             headers=auth,
-            json={"scopes": ["merchant:read"]},
+            json={"scopes": ["merchant:read"], "expires_in_seconds": 3600},
         )
         assert new_key.status_code == 201
+        assert new_key.json()["expires_at"] is not None
         limited_auth = {"Authorization": f"Bearer {new_key.json()['api_key']}"}
         forbidden = client.get("/api/v1/merchants/me/api-keys", headers=limited_auth)
         assert forbidden.status_code == 403

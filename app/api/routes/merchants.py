@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
@@ -96,6 +96,8 @@ def create_api_key(
         key_hash=digest,
         scopes=sorted(requested),
         status="ACTIVE",
+        expires_at=(datetime.now(timezone.utc) + timedelta(seconds=payload.expires_in_seconds)
+                    if payload.expires_in_seconds is not None else None),
     )
     db.add(record)
     db.commit()
@@ -106,6 +108,7 @@ def create_api_key(
         "api_key_prefix": record.key_prefix,
         "scopes": record.scopes,
         "created_at": record.created_at.isoformat(),
+        "expires_at": record.expires_at.isoformat() if record.expires_at else None,
     }
 
 
