@@ -103,3 +103,7 @@ class IdentityChallengeStatus(BaseModel):
     https_verified_at: datetime | None
     verified_at: datetime | None
     expires_at: datetime
+
+
+class MerchantIdentityVerifyRequest(BaseModel):
+    records: list[dict] = Field(min_length=1, max_length=32)
