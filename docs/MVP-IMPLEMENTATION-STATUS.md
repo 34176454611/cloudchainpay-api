@@ -1,0 +1,36 @@
+# MVP Implementation Status
+
+Updated: 2026-12-29
+
+This status is based on committed code and GitHub Actions evidence. A component is not complete merely because its directory or interface exists.
+
+| Deliverable | Status | Implementation evidence / remaining boundary |
+|---|---|---|
+| FastAPI service | PARTIALLY COMPLETED | Application, routes, OpenAPI, request IDs, unified errors. Production runtime not deployed. |
+| PostgreSQL schema | PARTIALLY COMPLETED | Merchant, API key, Payment Intent, Receipt migrations. CI applies migrations and checks ORM metadata. |
+| Merchant authentication | PARTIALLY COMPLETED | API key hash storage, Bearer authentication, scopes, create/list/revoke. Domain identity remains UNVERIFIED. |
+| Payment Intent | PARTIALLY COMPLETED | Protocol v0.1 field checks, CP-ENC-1, recipient commitment, JCS, Intent Hash, Ed25519 verification, exact candidate profile hashes. |
+| EVM verification | PARTIALLY COMPLETED | Read-only RPC adapter and ERC-20 receipt/log decoder. Production profile remains candidate; source/finality policy gates block VERIFIED. |
+| TRON verification | PARTIALLY COMPLETED | Read-only SolidityNode observation, Base58Check and TRC-20 event decoder. Production profile remains candidate; event-index/finality/source policy gates block VERIFIED. |
+| Receipt generation | PARTIALLY COMPLETED | Preliminary portable JSON receipt with manifest hashes and explicit unavailable evidence states. Not a complete settlement proof. |
+| Third-party verification | PARTIALLY COMPLETED | Public endpoint verifies embedded Intent signature, Payment ID, profile references, and manifest. Chain, merchant identity, Registry, and finality are not independently verified. |
+| Test suite | PARTIALLY COMPLETED | Protocol crypto, profile gate, receipt integrity, EVM/TRON decoding, health, and merchant API integration tests. Live RPC conformance and deployment smoke tests remain. |
+| Docker deployment | PARTIALLY COMPLETED | Dockerfile, Compose, PostgreSQL health check, automatic Alembic migration. No production host deployment. |
+| OpenAPI | COMPLETED FOR CURRENT API SURFACE | Generated from FastAPI routes; endpoint behavior remains subject to current limitations. |
+| Merchant integration docs | PARTIALLY COMPLETED | Registration, API keys, signed Intent, verification, preliminary Receipt examples. |
+| API examples | PARTIALLY COMPLETED | JSON request examples in docs/MERCHANT-INTEGRATION.md. |
+| Security boundaries | PARTIALLY COMPLETED | Security boundary document plus process-local rate limiting and scope enforcement. Distributed rate limiting and domain identity proof remain. |
+| Java migration architecture | COMPLETED AS DESIGN DOCUMENT | docs/JAVA-MIGRATION-ARCHITECTURE.md. Java implementation is not part of this Python MVP. |
+
+## Blocking production verification gates
+
+- The vendored Ethereum Mainnet, TRON Mainnet, Ethereum USDT, and TRON USDT profile artifacts are still status=candidate in the protocol repository.
+- Ethereum genesis/network identity, finalized checkpoint acquisition, and independent source thresholds require conformance evidence.
+- TRON solidified receipt acquisition and canonical log event-index mapping require cross-provider conformance vectors.
+- Asset decimals require direct on-chain reads and independent corroboration before profile freeze.
+- Merchant domain HTTPS + DNS TXT challenge and identity binding are not implemented.
+- No production Registry deployment is configured; no Registry claim is emitted or implied.
+- RPC URLs must be configured outside source control. Two endpoint observations do not by themselves prove independent operators.
+- Production DNS, TLS, hosting, monitoring, and secret-management credentials are not available in this repository workflow.
+
+No result is labelled VERIFIED while any mandatory gate is unresolved.
