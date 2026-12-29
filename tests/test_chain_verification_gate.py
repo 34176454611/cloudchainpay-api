@@ -1,6 +1,14 @@
 import asyncio
+from copy import deepcopy
 
-from app.profiles.catalog import load_catalog, profile_content_hash
+import pytest
+
+from app.profiles.catalog import (
+    _validate_frozen_asset_profile,
+    _validate_frozen_chain_profile,
+    load_catalog,
+    profile_content_hash,
+)
 from app.services.verification import verify_payment_option
 
 
@@ -31,3 +39,17 @@ def test_candidate_chain_profiles_never_return_verified():
     )
     assert result["status"] == "INDETERMINATE"
     assert result["reason_code"] == "PROFILE_NOT_FROZEN"
+
+
+def test_candidate_chain_profile_cannot_be_promoted_without_identity_evidence():
+    profile = deepcopy(load_catalog()["eip155.ethereum-mainnet"])
+    profile["status"] = "frozen"
+    with pytest.raises(ValueError):
+        _validate_frozen_chain_profile(profile)
+
+
+def test_candidate_asset_profile_cannot_be_promoted_with_open_items():
+    profile = deepcopy(load_catalog()["asset.usdt.ethereum"])
+    profile["status"] = "frozen"
+    with pytest.raises(ValueError):
+        _validate_frozen_asset_profile(profile)

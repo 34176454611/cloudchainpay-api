@@ -59,6 +59,8 @@ async def request_context_and_rate_limit(request: Request, call_next):
                     headers={
                         settings.request_id_header: request_id,
                         "Retry-After": str(int(_RATE_WINDOW_SECONDS)),
+                        "Cache-Control": "no-store",
+                        "X-Content-Type-Options": "nosniff",
                     },
                 )
             events.append(now)
