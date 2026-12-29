@@ -91,3 +91,10 @@ A transaction receipt or decoded transfer event supplied by a caller is not inde
 ## API key expiration
 
 Merchant API keys may be issued with an explicit lifetime from 60 seconds through 365 days. Expiration is checked on every authenticated request. Key listing exposes expiry and revocation timestamps; raw key material is never retrievable after creation.
+
+
+## Merchant domain-control challenge
+
+The initial merchant API key is management-only while the merchant remains PENDING. Domain control requires the same 256-bit challenge value in DNS TXT and an HTTPS well-known document. HTTPS redirects are rejected; TLS certificate validation is enabled; DNS answers must be public IPs; the connected peer IP must match the prevalidated DNS answer; and response bodies are limited to 16 KiB. The challenge value is stored only as a SHA-256 hash and expires after 15 minutes.
+
+A successful domain-control challenge does not set identity_status=VERIFIED and does not activate the merchant. Full activation remains gated on the signed identity record and Registry authority/finality verification.

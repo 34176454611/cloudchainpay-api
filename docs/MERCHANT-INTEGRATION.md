@@ -107,11 +107,27 @@ The option uses a TRC-20 transfer binding profile and the TRON solidified-block 
 API key expiry: when creating a key through POST /api/v1/merchants/me/api-keys, include `expires_in_seconds` (60–31536000). The response includes `expires_at`. Omit the field only when a non-expiring key is intentionally required.
 
 
-## 2. Verify merchant domain ownership
+## 2. Prove merchant domain control
 
-1. Call `POST /api/v1/merchants/me/identity-challenges` with the initial Bearer API key.
-2. Publish the returned `txt_value` as a DNS TXT record at the exact `txt_name`. The challenge expires after 15 minutes.
-3. Call `POST /api/v1/merchants/me/identity-challenges/{challenge_id}/verify`.
-4. On a matching DNS TXT answer, the API records `identity_status=VERIFIED` and activates the merchant.
+Protocol v0.1 requires both HTTPS and DNS TXT challenges to contain the same unique 256-bit value.
 
-Only the SHA-256 hash of the random challenge token is stored. A new challenge supersedes earlier pending challenges. DNS proof establishes control of the DNS zone at verification time; it is not legal-entity/KYB verification and does not prove ongoing control. HTTPS well-known proof and periodic revalidation remain future work.
+1. Call `POST /api/v1/merchants/me/identity-challenges`. The response includes a 64-character hexadecimal `txt_value`, the DNS `txt_name`, an HTTPS URL, and a 15-minute expiry.
+2. Publish the exact `txt_value` as the TXT record at the returned `txt_name`.
+3. Publish the following JSON document at `https://[merchant-domain]/.well-known/cloudchainpay-challenge`:
+
+    {
+      "protocol": "cloudchainpay",
+      "protocol_version": "0.1",
+      "merchant_id": "dns:merchant.example.com",
+      "challenge": "[same 64-character txt_value]",
+      "challenge_expires_at": "[exact expires_at returned by API]",
+      "registration_context": "[challenge_id returned by API]"
+    }
+
+4. Call `POST /api/v1/merchants/me/identity-challenges/{challenge_id}/verify` with `{"challenge_value":"[same 64-character value]"}`.
+
+The verifier requires the DNS TXT value and HTTPS document to match the same stored challenge. HTTPS verification requires a valid TLS certificate, a public DNS destination, no redirects, a response peer IP matching the prevalidated DNS answers, and the expected document fields. Responses are limited to 16 KiB.
+
+Successful dual proof sets `identity_status=DOMAIN_CONTROL_VERIFIED`; the merchant remains `PENDING`. This is intentional. Full protocol identity verification still requires a signed Merchant Identity Record, Registry Authority proof, a verifiable Registry transaction, and Registry finality. Those steps are not yet implemented, so domain control alone cannot activate payment operations. DNS/HTTPS observations also do not establish legal-entity ownership or permanent domain control.
+
+Only a SHA-256 hash of the challenge value is stored. New challenges supersede earlier pending challenges.
