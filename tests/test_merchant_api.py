@@ -230,7 +230,7 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         )
         conflicting_digest = compute_intent_hash(conflicting_intent)
         conflicting_message = (
-            b"CCP-INTENT-SIGN-V1\\x00"
+            b"CCP-INTENT-SIGN-V1\x00"
             + conflicting_digest
             + len(key_id).to_bytes(2, "big")
             + key_id.encode("ascii")
