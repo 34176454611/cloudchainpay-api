@@ -10,7 +10,7 @@ from app.api.deps import require_scope
 from app.db.session import get_db
 from app.models.api_key import ApiKey
 from app.models.merchant import Merchant
-from app.schemas.merchant import MerchantCreate, MerchantCreated, MerchantRead
+from app.schemas.merchant import ApiKeyCreate, MerchantCreate, MerchantCreated, MerchantRead
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
 
 router = APIRouter(prefix="/merchants", tags=["merchants"])
@@ -75,12 +75,12 @@ def get_merchant(
 
 @router.post("/me/api-keys", status_code=201)
 def create_api_key(
-    scopes: list[str] | None = None,
+    payload: ApiKeyCreate,
     current: Merchant = Depends(require_scope("api_key:manage")),
     db: Session = Depends(get_db),
 ):
     allowed = set(DEFAULT_SCOPES)
-    requested = set(scopes or DEFAULT_SCOPES)
+    requested = set(payload.scopes if payload.scopes is not None else DEFAULT_SCOPES)
     if not requested or not requested.issubset(allowed):
         raise HTTPException(status_code=422, detail={"code": "INVALID_API_KEY_SCOPES"})
     raw_key, prefix, digest = generate_api_key()

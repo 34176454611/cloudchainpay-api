@@ -72,4 +72,4 @@ class MerchantRead(BaseModel):
 
 
 class ApiKeyCreate(BaseModel):
-    scopes: list[str] = Field(default_factory=list, max_length=16)
+    scopes: list[str] | None = Field(default=None, max_length=16)
