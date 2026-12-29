@@ -1,7 +1,6 @@
-from datetime import datetime, timezone
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -74,26 +73,3 @@ def get_merchant(
     if current.merchant_id != merchant_id:
         raise HTTPException(status_code=403, detail={"code": "MERCHANT_SCOPE_VIOLATION"})
     return current
-
-
-
-@router.delete("/me/api-keys/{api_key_id}", status_code=204)
-def revoke_api_key(
-    api_key_id: uuid.UUID,
-    current: Merchant = Depends(get_current_merchant),
-    db: Session = Depends(get_db),
-):
-    api_key = db.scalar(
-        select(ApiKey).where(
-            ApiKey.id == api_key_id,
-            ApiKey.merchant_pk == current.id,
-        )
-    )
-    if api_key is None:
-        raise HTTPException(status_code=404, detail={"code": "API_KEY_NOT_FOUND"})
-    if api_key.revoked_at is None:
-        api_key.status = "REVOKED"
-        api_key.revoked_at = datetime.now(timezone.utc)
-        db.add(api_key)
-        db.commit()
-    return Response(status_code=204)
