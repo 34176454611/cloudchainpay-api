@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     app_name: str = "CloudChainPay API"
     environment: str = "development"
     api_prefix: str = "/api/v1"
-    database_url: str = "postgresql+psycopg://cloudchainpay:cloudchainpay@localhost:5432/cloudchainpay"
+    database_url: str = Field(min_length=1)
     request_id_header: str = "X-Request-ID"
     ethereum_rpc_urls: str = ""
     tron_rpc_urls: str = ""
