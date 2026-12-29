@@ -87,7 +87,8 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         )
         async def fake_https(domain, merchant_id, challenge_id, challenge_value, expires_at):
             return challenge_value == challenge["txt_value"]
-        monkeypatch.setattr(merchant_identity, "verify_https_challenge", fake_https)
+        from app.api.routes import merchants as merchant_routes
+        monkeypatch.setattr(merchant_routes, "verify_https_challenge", fake_https)
         verified = client.post(
             f"/api/v1/merchants/me/identity-challenges/{challenge['challenge_id']}/verify",
             headers=auth,
@@ -365,7 +366,8 @@ def test_pending_registration_does_not_reserve_a_merchant_domain(monkeypatch):
             return challenge_value in {
                 first_challenge["txt_value"], second_challenge["txt_value"]
             }
-        monkeypatch.setattr(merchant_identity, "verify_https_challenge", fake_https)
+        from app.api.routes import merchants as merchant_routes
+        monkeypatch.setattr(merchant_routes, "verify_https_challenge", fake_https)
         first_verified = client.post(
             f"/api/v1/merchants/me/identity-challenges/{first_challenge['challenge_id']}/verify",
             headers=first_auth,
