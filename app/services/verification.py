@@ -36,11 +36,11 @@ async def verify_payment_option(option: dict, transaction_id: str, event_index: 
     else:
         return {"status": "INDETERMINATE", "reason_code": "UNSUPPORTED_CHAIN_ASSET_COMBINATION"}
 
-    if observation.get("status") == "OBSERVED_MATCH":
+    if observation.get("status") in {"OBSERVED_MATCH", "REJECTED"}:
         return {
             "status": "INDETERMINATE",
             "reason_code": "SOURCE_INDEPENDENCE_POLICY_UNDEFINED",
             "chain_observation": observation,
-            "message": "Transfer observations match, but the protocol has no frozen source-independence threshold.",
+            "message": "RPC observations cannot establish a deterministic payment result until source independence and evidence thresholds are verified.",
         }
-    return {"status": observation.get("status", "INDETERMINATE"), "chain_observation": observation}
+    return {"status": "INDETERMINATE", "chain_observation": observation}
