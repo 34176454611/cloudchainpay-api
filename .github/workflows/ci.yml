@@ -43,5 +43,9 @@ jobs:
         run: alembic check
       - name: Test
         run: pytest
+      - name: Validate Compose configuration
+        env:
+          POSTGRES_PASSWORD: cloudchainpay-ci
+        run: docker compose config --quiet
       - name: Build Docker image
         run: docker build --tag cloudchainpay-api:ci .
