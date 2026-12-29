@@ -9,13 +9,13 @@ This status is based on committed code and GitHub Actions evidence. A component 
 | FastAPI service | PARTIALLY COMPLETED | Application, routes, OpenAPI, request IDs, unified errors. Production runtime not deployed. |
 | PostgreSQL schema | PARTIALLY COMPLETED | Merchant, API key, Payment Intent, Receipt migrations. CI applies migrations and checks ORM metadata. |
 | Merchant authentication | PARTIALLY COMPLETED | API key hash storage, Bearer authentication, scopes, create/list/revoke. Domain identity remains UNVERIFIED. |
-| Payment Intent | PARTIALLY COMPLETED | Protocol v0.1 field checks, CP-ENC-1, recipient commitment, JCS, Intent Hash, Ed25519 verification, exact candidate profile hashes, persisted latest verification status/report. |
+| Payment Intent | PARTIALLY COMPLETED | Protocol v0.1 field checks, CP-ENC-1, recipient commitment, JCS, Intent Hash, Ed25519 verification, exact candidate profile hashes, persisted latest status/report, and per-option verification history. |
 | EVM verification | PARTIALLY COMPLETED | Read-only RPC adapter and ERC-20 receipt/log decoder. Production profile remains candidate; source/finality policy gates block VERIFIED. |
 | TRON verification | PARTIALLY COMPLETED | Read-only SolidityNode observation, Base58Check and TRC-20 event decoder. Production profile remains candidate; event-index/finality/source policy gates block VERIFIED. |
 | Receipt generation | PARTIALLY COMPLETED | Protocol JSON Schema validation, JCS content hash, Ed25519 Receipt Issuer signature, evidence manifest hashes, and explicit unavailable evidence states. Issuer authority and settlement proof are not yet independently established. |
 | Third-party verification | PARTIALLY COMPLETED | Public endpoint validates Receipt Schema, content hash, issuer signature, merchant Intent signature, Payment ID, profile references, and manifest, and can reacquire chain observations when profiles are eligible. Current candidate profiles gate chain queries; issuer authority, merchant identity, Registry, source independence, and finality remain unresolved. |
-| Test suite | PARTIALLY COMPLETED | Protocol crypto, profile gate, receipt integrity, EVM/TRON decoding, health, and merchant API integration tests. Live RPC conformance and deployment smoke tests remain. |
-| Docker deployment | PARTIALLY COMPLETED | Dockerfile, Compose, PostgreSQL health check, automatic Alembic migration. No production host deployment. |
+| Test suite | PARTIALLY COMPLETED | 30 automated tests pass in GitHub Actions Run #99, including protocol crypto vectors, profile freeze gates, Receipt Schema/signature/manifest, EVM/TRON decoding, merchant-to-receipt integration, and request limits. Live RPC conformance remains. |
+| Docker deployment | PARTIALLY COMPLETED | Non-root Docker image, Compose health checks, automatic Alembic migration, CI image build, and Compose/PostgreSQL startup-readiness smoke test. No production host deployment. |
 | OpenAPI | COMPLETED FOR CURRENT API SURFACE | Generated from FastAPI routes; endpoint behavior remains subject to current limitations. |
 | Merchant integration docs | PARTIALLY COMPLETED | Registration, API keys, signed Intent, verification, preliminary Receipt examples. |
 | API examples | PARTIALLY COMPLETED | JSON request examples in docs/MERCHANT-INTEGRATION.md. |

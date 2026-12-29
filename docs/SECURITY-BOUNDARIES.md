@@ -79,3 +79,10 @@ A transaction receipt or decoded transfer event supplied by a caller is not inde
 - The Receipt Issuer private key is separate from merchant signing keys and must be supplied through a secret manager as RECEIPT_ISSUER_PRIVATE_KEY_HEX. There is no generated or hard-coded production key. Receipt issuance returns 503 when issuer configuration is absent or invalid.
 - The public key is embedded in issuer key-status evidence so the signature can be checked cryptographically. That embedded key is not a trust anchor; issuer authority remains INDETERMINATE until an independent issuer-key registry or equivalent trust source exists.
 - Receipt evidence manifests bind the canonical Intent, merchant signature, and settlement locator. The verifier checks item IDs, safe relative paths, byte lengths, and SHA-256 hashes.
+
+
+## Request and verification audit controls
+
+- Payment Intent bodies are streamed with a 64 KiB limit. Receipt verification bodies are streamed with a 2 MiB limit; oversized requests are rejected before full buffering.
+- Each Payment Intent verification attempt is persisted with option, chain, transaction locator, status, reason code, and structured report. The API exposes a bounded merchant-scoped verification history endpoint.
+- A receipt selects the latest verification attempt for its own Payment Option; it does not accidentally attach another chain option's report.
