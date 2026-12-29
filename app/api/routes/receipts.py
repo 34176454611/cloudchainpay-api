@@ -78,6 +78,23 @@ async def verify_receipt(request: Request):
         if option is None:
             raise ValueError("receipt selected option is not present in signed Intent")
         chain, asset = validate_payment_option_profiles(option)
+        settlement = receipt["settlement"]
+        binding = receipt["binding"]
+        if settlement["chain_ref"] != option["chain_ref"]:
+            raise ValueError("receipt settlement ChainRef does not match signed option")
+        if settlement["asset_ref"] != option["asset_ref"]:
+            raise ValueError("receipt settlement AssetRef does not match signed option")
+        if settlement["recipient"] != option["recipient"]:
+            raise ValueError("receipt settlement recipient does not match signed option")
+        if settlement["amount_base_units"] != option["amount_base_units"]:
+            raise ValueError("receipt settlement amount does not match signed option")
+        locator = binding["transfer_locator"]
+        if (
+            locator["chain_ref"] != settlement["chain_ref"]
+            or locator["transaction_id"] != settlement["transaction_id"]
+            or locator["event_index"] != settlement["event_index"]
+        ):
+            raise ValueError("receipt binding locator does not match settlement locator")
     except (ValueError, TypeError, KeyError) as exc:
         return {
             "status": "REJECTED",

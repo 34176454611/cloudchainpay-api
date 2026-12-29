@@ -35,13 +35,34 @@ def build_preliminary_receipt(
     intent = intent_envelope["intent"]
     signature = intent_envelope["signature"]
     now = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
-    intent_hash = signature["intent_hash"]
+    settlement = {
+        "chain_ref": option["chain_ref"],
+        "transaction_id": transaction_id,
+        "event_index": event_index,
+        "asset_ref": option["asset_ref"],
+        "recipient": option["recipient"],
+        "amount_base_units": option["amount_base_units"],
+        "evidence_status": "UNVERIFIED",
+    }
+    binding = {
+        "mode": "ADDRESS_BINDING",
+        "status": "NOT_EVALUATED",
+        "expected_recipient": option["recipient"],
+        "expected_asset": option["asset_ref"],
+        "expected_amount_base_units": option["amount_base_units"],
+        "transfer_locator": {
+            "chain_ref": option["chain_ref"],
+            "transaction_id": transaction_id,
+            "event_index": event_index,
+        },
+    }
     evidence_manifest = {
         "manifest_version": "0.1",
         "hash_algorithm": "SHA-256",
         "entries": [
             _manifest_entry("intent/intent.json", "payment_intent", intent),
             _manifest_entry("signatures/merchant-signature.json", "merchant_signature", signature),
+            _manifest_entry("settlement/locator.json", "unverified_settlement_locator", settlement),
         ],
     }
     return {
@@ -53,7 +74,7 @@ def build_preliminary_receipt(
         "payment_id": intent["payment_id"],
         "merchant_id": intent["merchant_id"],
         "intent": intent,
-        "intent_hash": intent_hash,
+        "intent_hash": signature["intent_hash"],
         "merchant_signature": signature,
         "merchant_key_reference": {
             "key_id": merchant["signing_key_id"],
@@ -62,27 +83,8 @@ def build_preliminary_receipt(
             "identity_status": merchant["identity_status"],
         },
         "selected_option_id": option["option_id"],
-        "settlement": {
-            "chain_ref": option["chain_ref"],
-            "transaction_id": transaction_id,
-            "event_index": event_index,
-            "asset_ref": option["asset_ref"],
-            "recipient": option["recipient"],
-            "amount_base_units": option["amount_base_units"],
-            "evidence_status": "UNVERIFIED",
-        },
-        "binding": {
-            "mode": "ADDRESS_BINDING",
-            "status": "NOT_EVALUATED",
-            "expected_recipient": option["recipient"],
-            "expected_asset": option["asset_ref"],
-            "expected_amount_base_units": option["amount_base_units"],
-            "transfer_locator": {
-                "chain_ref": option["chain_ref"],
-                "transaction_id": transaction_id,
-                "event_index": event_index,
-            },
-        },
+        "settlement": settlement,
+        "binding": binding,
         "claim": {
             "status": "UNAVAILABLE",
             "reason_code": "REGISTRY_NOT_DEPLOYED",
@@ -140,6 +142,7 @@ def validate_manifest(receipt: dict) -> list[str]:
     expected = {
         "intent/intent.json": receipt.get("intent"),
         "signatures/merchant-signature.json": receipt.get("merchant_signature"),
+        "settlement/locator.json": receipt.get("settlement"),
     }
     for path, value in expected.items():
         matches = [entry for entry in manifest["entries"] if entry.get("path") == path]
