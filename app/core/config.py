@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     request_id_header: str = "X-Request-ID"
     ethereum_rpc_urls: str = ""
     tron_rpc_urls: str = ""
+    rate_limit_per_minute: int = 120
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

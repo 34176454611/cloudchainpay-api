@@ -20,6 +20,9 @@ services:
     environment:
       ENVIRONMENT: development
       DATABASE_URL: postgresql+psycopg://cloudchainpay:${POSTGRES_PASSWORD:-cloudchainpay-local-only}@db:5432/cloudchainpay
+      ETHEREUM_RPC_URLS: ${ETHEREUM_RPC_URLS:-}
+      TRON_RPC_URLS: ${TRON_RPC_URLS:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
     ports:
       - "8000:8000"
     depends_on:

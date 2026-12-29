@@ -9,6 +9,22 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.8
+        env:
+          POSTGRES_DB: cloudchainpay
+          POSTGRES_USER: cloudchainpay
+          POSTGRES_PASSWORD: cloudchainpay-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cloudchainpay -d cloudchainpay"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://cloudchainpay:cloudchainpay-ci@localhost:5432/cloudchainpay
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,5 +37,7 @@ jobs:
           pip install -e ".[dev]"
       - name: Lint
         run: ruff check app tests
+      - name: Apply database migrations
+        run: alembic upgrade head
       - name: Test
         run: pytest

@@ -1,39 +1,49 @@
 # CloudChainPay API
 
-CloudChainPay API is the Python MVP service for merchant payment intents, blockchain payment verification, portable receipts, and third-party receipt verification.
+CloudChainPay API is the Python MVP service for merchant authentication, signed payment intents, chain observations, portable receipts, and receipt verification.
 
-## MVP delivery scope
+## Stack
 
-- FastAPI on Python 3.12+
-- PostgreSQL, SQLAlchemy 2, and Alembic
-- Ethereum Mainnet and TRON Mainnet payment verification
-- Merchant authentication and API key lifecycle
-- Payment Intent lifecycle and idempotency
-- Portable payment receipts and structured verification reports
-- Docker Compose, automated tests, and OpenAPI documentation
+- Python 3.12, FastAPI, Pydantic v2
+- PostgreSQL 16, SQLAlchemy 2, Alembic
+- RFC 8785 JCS and Ed25519
+- Ethereum JSON-RPC and TRON FullNode/SolidityNode read-only adapters
+- Docker Compose and GitHub Actions CI
 
-The implementation must distinguish RPC availability, transaction execution success, block inclusion, confirmation thresholds, and protocol finality. Missing or insufficient evidence must never be promoted to `VERIFIED`.
+## Local run
 
-Protocol repositories are compatibility references only during MVP delivery. This repository owns the API service implementation.
+1. Copy .env.example to .env.
+2. Set a unique local POSTGRES_PASSWORD.
+3. Configure two RPC endpoints per chain before testing chain observations. Keep endpoint URLs and credentials out of source control.
+4. Start the stack with docker compose up --build. The API container applies Alembic migrations before starting Uvicorn.
+5. Open http://localhost:8000/docs.
 
-## Local development
+## Development checks
 
-1. Copy `.env.example` to `.env` and set a non-default database password.
-2. Start the API and PostgreSQL:
+- python -m pip install -e ".[dev]"
+- ruff check app tests
+- alembic upgrade head
+- pytest
 
-   ```bash
-   docker compose up --build
-   ```
+## API surface
 
-3. Open the OpenAPI page at `http://localhost:8000/docs`.
-4. Run tests locally:
+- GET /health, GET /ready
+- POST /api/v1/merchants, GET /api/v1/merchants/{merchant_id}
+- POST /api/v1/merchants/me/api-keys, GET /api/v1/merchants/me/api-keys, DELETE /api/v1/merchants/me/api-keys/{api_key_id}
+- POST /api/v1/payments/intents, GET /api/v1/payments/{payment_id}, GET /api/v1/payments/{payment_id}/status
+- POST /api/v1/payments/{payment_id}/verify
+- POST /api/v1/receipts/payments/{payment_id}, GET /api/v1/receipts/{receipt_id}, POST /api/v1/receipts/verify
 
-   ```bash
-   python -m pip install -e ".[dev]"
-   pytest
-   ruff check app tests
-   ```
+See docs/MERCHANT-INTEGRATION.md for request formats and examples.
 
-The current foundation exposes `GET /health` and `GET /ready`. Business endpoints are added in the subsequent MVP phases.
+## Verification safety boundary
 
-Active implementation branch: `develop`.
+The repository vendors the protocol repository's Ethereum Mainnet, TRON Mainnet, Ethereum USDT, and TRON USDT candidate profile documents. They are explicitly marked candidate. The API validates exact profile identifiers, versions, chain bindings, asset identifiers, decimals, and domain-separated content hashes. It returns INDETERMINATE for production payment verification while a required profile is not frozen.
+
+The RPC adapters are read-only and require two configured endpoints. Even matching responses are not promoted to VERIFIED while source independence and finality policies remain unresolved. Merchant identity remains UNVERIFIED until domain-control and identity-binding evidence is implemented. Registry claims are not represented as deployed.
+
+The rate limiter is process-local. Production deployments with multiple API workers must enforce shared rate limiting at the gateway or add a shared coordination backend.
+
+## Branch policy
+
+Active development is on develop. main remains the production baseline and is not modified by this implementation workflow.

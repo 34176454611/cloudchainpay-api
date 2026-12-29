@@ -1,0 +1,87 @@
+# Merchant Integration Guide
+
+## 1. Register a merchant
+
+Generate an Ed25519 signing key pair in your own secure environment. Only submit the public key. Never send a private key to CloudChainPay.
+
+Request: POST /api/v1/merchants
+
+    {
+      "display_name": "Example Merchant",
+      "domain": "merchant.example.com",
+      "signing_key_id": "primary-2026",
+      "signing_public_key": "<base64-encoded-32-byte-Ed25519-public-key>"
+    }
+
+The response contains an API key exactly once. Store it in a secret manager. The database stores only its SHA-256 hash. Merchant identity is returned as UNVERIFIED; registration does not prove domain ownership.
+
+## 2. Authenticate
+
+Send the API key as a Bearer token in the Authorization header. API keys have explicit scopes: merchant:read, payment_intent:create, payment_intent:read, payment_intent:verify, receipt:create, receipt:read, and api_key:manage.
+
+## 3. Create a Payment Intent
+
+The signed envelope must follow CloudChainPay Protocol v0.1. The inner intent object includes protocol_version, merchant_id, payment_id, order_reference, 16-byte order_nonce, 16-byte payment_nonce, payment_options, issued_at, and expires_at.
+
+Each payment option binds an exact Chain Profile reference, Asset Profile reference, chain reference, recipient, positive integer amount_base_units, binding/finality profile names, and a chain-scoped recipient commitment. The API resolves the exact profile document and verifies its domain-separated content hash. The merchant signs the RFC 8785 JCS Intent Hash using Ed25519 and the protocol-defined signing message.
+
+Request: POST /api/v1/payments/intents
+
+    {
+      "intent": {
+        "protocol_version": "0.1",
+        "merchant_id": "dns:merchant.example.com",
+        "payment_id": "ccp1_<64-lowercase-hex>",
+        "order_reference": "order-2026-0001",
+        "order_nonce": "<32-lowercase-hex>",
+        "payment_nonce": "<32-lowercase-hex>",
+        "payment_options": ["<one-to-sixteen-protocol-conformant-options>"],
+        "issued_at": "2026-12-29T00:00:00Z",
+        "expires_at": "2026-12-29T00:15:00Z"
+      },
+      "signature": {
+        "signature_version": "0.1",
+        "signature_algorithm": "Ed25519",
+        "key_id": "primary-2026",
+        "intent_hash": "<64-lowercase-hex>",
+        "signature": "<canonical-base64-ed25519-signature>"
+      }
+    }
+
+The placeholders are not literal protocol values. Derive Payment ID, recipient commitment, Intent Hash, and signature using the protocol algorithms and actual profile references.
+
+## 4. Verify a submitted transaction
+
+Request: POST /api/v1/payments/{payment_id}/verify
+
+    {
+      "option_id": "ethereum-usdt",
+      "transaction_id": "0x<64-hex-transaction-hash>",
+      "event_index": 0
+    }
+
+Ethereum uses JSON-RPC. TRON uses FullNode/SolidityNode HTTP endpoints. Configure at least two endpoints for the relevant chain using ETHEREUM_RPC_URLS or TRON_RPC_URLS (comma-separated). The adapters check network identity, transaction/receipt data, exact transfer contract, recipient, raw amount, event index, and chain-specific finality observations.
+
+A matching RPC observation is not sufficient to return VERIFIED. The current vendored profiles are candidates and source independence/finality policy gates remain open. The current expected result for these profiles is INDETERMINATE.
+
+## 5. Issue and verify a preliminary receipt
+
+Request: POST /api/v1/receipts/payments/{payment_id}
+
+    {
+      "option_id": "ethereum-usdt",
+      "transaction_id": "0x<64-hex-transaction-hash>",
+      "event_index": 0
+    }
+
+The current receipt is a preliminary portable evidence container. It includes the signed Intent, merchant key reference, manifest hashes, submitted settlement locator, and explicit missing Registry/finality/chain evidence states. It is not proof that funds were transferred.
+
+A third party can submit the receipt to POST /api/v1/receipts/verify. This implementation independently checks the embedded Intent signature, Payment ID derivation, exact profile references, and manifest integrity. It does not yet independently verify merchant domain identity, Registry state, or blockchain evidence; it therefore returns INDETERMINATE, not VERIFIED.
+
+## 6. Operational notes
+
+- Keep signing private keys and API keys outside this service.
+- Rotate and revoke API keys through the key-management endpoints.
+- Use HTTPS in production.
+- The process-local rate limiter is a development baseline, not a distributed rate-limit solution.
+- Do not treat an API status as a substitute for independently checking receipt evidence.
