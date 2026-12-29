@@ -1,13 +1,13 @@
 """Add merchant DNS identity challenges.
 
-Revision ID: 0006_merchant_identity_challenges
+Revision ID: 0006_merchant_identity
 Revises: 0005_verification_attempts
 """
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = "0006_merchant_identity_challenges"
+revision = "0006_merchant_identity"
 down_revision = "0005_verification_attempts"
 branch_labels = None
 depends_on = None

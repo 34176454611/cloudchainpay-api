@@ -1,12 +1,12 @@
 """Allow pending merchant registrations without domain squatting.
 
-Revision ID: 0007_verified_merchant_domain_unique
-Revises: 0006_merchant_identity_challenges
+Revision ID: 0007_verified_domain
+Revises: 0006_merchant_identity
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0007_verified_merchant_domain_unique"
+revision = "0007_verified_domain"
 down_revision = "0006_merchant_identity_challenges"
 branch_labels = None
 depends_on = None
