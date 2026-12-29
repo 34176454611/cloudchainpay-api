@@ -135,7 +135,7 @@ Only a SHA-256 hash of the challenge value is stored. New challenges supersede e
 
 ## Third-party Merchant Identity Record verification
 
-Submit an ordered identity record history to `POST /api/v1/merchants/identity/verify`:
+Submit an ordered identity record history to `POST /api/v1/merchants/identity/verify`. Optionally include `intent` and `signature` together to verify that the Intent signing key was authorized by the anchor-signed identity snapshot at `issued_at`:
 
     {
       "records": [
@@ -144,6 +144,6 @@ Submit an ordered identity record history to `POST /api/v1/merchants/identity/ve
       ]
     }
 
-The verifier validates the published JSON Schema, Ed25519 identity-anchor signatures, record hashes, contiguous identity versions, predecessor links, authority epoch transitions, domain-challenge non-reuse, and merchant signing-key lifecycle. Invalid schema, signatures, or history return a structured `REJECTED` report.
+The verifier validates the published JSON Schema, Ed25519 identity-anchor signatures, record hashes, contiguous identity versions, predecessor links, authority epoch transitions, domain-challenge non-reuse, and merchant signing-key lifecycle. When an Intent is supplied, it also checks the Intent signature against the signing-key state in the latest identity snapshot issued no later than the Intent’s asserted `issued_at`. Invalid schema, signatures, or history return a structured `REJECTED` report.
 
-A cryptographically valid history returns `INDETERMINATE`, not `VERIFIED`. The endpoint attempts to reacquire the latest record’s DNS TXT and HTTPS challenge while that challenge remains unexpired. It does not bootstrap trust in a self-declared identity anchor, authenticate a Registry deployment, verify historical domain evidence after challenge expiry, or prove Registry event inclusion/finality. It also does not establish legal-entity/KYB identity. Consumers must preserve these unresolved checks.
+A cryptographically valid history returns `INDETERMINATE`, not `VERIFIED`. The endpoint attempts to reacquire the latest record’s DNS TXT and HTTPS challenge while that challenge remains unexpired. It does not bootstrap trust in a self-declared identity anchor, make `issued_at` a trusted timestamp, authenticate a Registry deployment, verify historical domain evidence after challenge expiry, or prove Registry event inclusion/finality. It also does not establish legal-entity/KYB identity. Consumers must preserve these unresolved checks.
