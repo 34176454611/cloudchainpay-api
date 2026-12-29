@@ -86,3 +86,8 @@ A transaction receipt or decoded transfer event supplied by a caller is not inde
 - Payment Intent bodies are streamed with a 64 KiB limit. Receipt verification bodies are streamed with a 2 MiB limit; oversized requests are rejected before full buffering.
 - Each Payment Intent verification attempt is persisted with option, chain, transaction locator, status, reason code, and structured report. The API exposes a bounded merchant-scoped verification history endpoint.
 - A receipt selects the latest verification attempt for its own Payment Option; it does not accidentally attach another chain option's report.
+
+
+## API key expiration
+
+Merchant API keys may be issued with an explicit lifetime from 60 seconds through 365 days. Expiration is checked on every authenticated request. Key listing exposes expiry and revocation timestamps; raw key material is never retrievable after creation.
