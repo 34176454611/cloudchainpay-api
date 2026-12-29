@@ -57,6 +57,29 @@ def make_envelope():
             "binding_profile": "evm-erc20-transfer-v0.1",
             "finality_profile": "ethereum-mainnet-finalized-v0.1",
             "recipient_commitment": derive_recipient_commitment(chain_ref, recipient),
+        }, {
+            "option_id": "tron-usdt",
+            "chain_ref": "tron:728126428",
+            "chain_profile_ref": {
+                "profile_id": "tron.mainnet",
+                "profile_version": "0.1.0",
+                "profile_hash": profile_content_hash(load_catalog()["tron.mainnet"], "chain"),
+            },
+            "asset_ref": {
+                "profile_id": "asset.usdt.tron",
+                "profile_version": "0.1.0",
+                "profile_hash": profile_content_hash(load_catalog()["asset.usdt.tron"], "asset"),
+                "standard": "trc20",
+                "identifier": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                "decimals": 6,
+            },
+            "recipient": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+            "amount_base_units": "2500000",
+            "binding_profile": "tron-trc20-transfer-v0.1",
+            "finality_profile": "tron-mainnet-solidified-v0.1",
+            "recipient_commitment": derive_recipient_commitment(
+                "tron:728126428", "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+            ),
         }],
         "issued_at": issued,
         "expires_at": expires,
@@ -99,8 +122,12 @@ def test_payment_id_cannot_be_replaced_by_arbitrary_value():
 def test_candidate_profiles_are_explicitly_not_production_frozen():
     chain = load_catalog()["eip155.ethereum-mainnet"]
     asset = load_catalog()["asset.usdt.ethereum"]
+    tron_chain = load_catalog()["tron.mainnet"]
+    tron_asset = load_catalog()["asset.usdt.tron"]
     assert chain["status"] == "candidate"
     assert asset["status"] == "candidate"
+    assert tron_chain["status"] == "candidate"
+    assert tron_asset["status"] == "candidate"
 
 
 def test_recipient_commitment_is_chain_scoped():
