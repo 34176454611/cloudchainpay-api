@@ -312,7 +312,7 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         _clear_database()
 
 
-def test_pending_registration_does_not_reserve_a_merchant_domain():
+def test_pending_registration_does_not_reserve_a_merchant_domain(monkeypatch):
     _clear_database()
     try:
         key = Ed25519PrivateKey.generate()
@@ -333,5 +333,35 @@ def test_pending_registration_does_not_reserve_a_merchant_domain():
         assert first.json()["status"] == "PENDING"
         assert second.json()["status"] == "PENDING"
         assert first.json()["merchant_pk"] != second.json()["merchant_pk"]
+
+        first_auth = {"Authorization": f"Bearer {first.json()['api_key']}"}
+        second_auth = {"Authorization": f"Bearer {second.json()['api_key']}"}
+        first_challenge = client.post(
+            "/api/v1/merchants/me/identity-challenges", headers=first_auth
+        ).json()
+        second_challenge = client.post(
+            "/api/v1/merchants/me/identity-challenges", headers=second_auth
+        ).json()
+        from app.services import merchant_identity
+        monkeypatch.setattr(
+            merchant_identity,
+            "lookup_txt_records",
+            lambda name: [first_challenge["txt_value"], second_challenge["txt_value"]],
+        )
+        first_verified = client.post(
+            f"/api/v1/merchants/me/identity-challenges/{first_challenge['challenge_id']}/verify",
+            headers=first_auth,
+        )
+        assert first_verified.status_code == 200
+        second_verified = client.post(
+            f"/api/v1/merchants/me/identity-challenges/{second_challenge['challenge_id']}/verify",
+            headers=second_auth,
+        )
+        assert second_verified.status_code == 409
+        assert second_verified.json()["error"]["code"] == "MERCHANT_DOMAIN_ALREADY_CLAIMED"
+        second_profile = client.get(
+            "/api/v1/merchants/dns:claim-race.example.com", headers=second_auth
+        )
+        assert second_profile.status_code == 403
     finally:
         _clear_database()
