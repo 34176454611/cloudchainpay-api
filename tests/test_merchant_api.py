@@ -97,6 +97,29 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle():
                 "binding_profile": "evm-erc20-transfer-v0.1",
                 "finality_profile": "ethereum-mainnet-finalized-v0.1",
                 "recipient_commitment": derive_recipient_commitment(chain["chain_ref"], recipient),
+            }, {
+                "option_id": "tron-usdt",
+                "chain_ref": "tron:728126428",
+                "chain_profile_ref": {
+                    "profile_id": "tron.mainnet",
+                    "profile_version": "0.1.0",
+                    "profile_hash": profile_content_hash(load_catalog()["tron.mainnet"], "chain"),
+                },
+                "asset_ref": {
+                    "profile_id": "asset.usdt.tron",
+                    "profile_version": "0.1.0",
+                    "profile_hash": profile_content_hash(load_catalog()["asset.usdt.tron"], "asset"),
+                    "standard": "trc20",
+                    "identifier": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "decimals": 6,
+                },
+                "recipient": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+                "amount_base_units": "2500000",
+                "binding_profile": "tron-trc20-transfer-v0.1",
+                "finality_profile": "tron-mainnet-solidified-v0.1",
+                "recipient_commitment": derive_recipient_commitment(
+                    "tron:728126428", "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+                ),
             }],
             "issued_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "expires_at": (now + timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -139,6 +162,20 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle():
         assert chain_result.status_code == 200
         assert chain_result.json()["status"] == "INDETERMINATE"
         assert chain_result.json()["report"]["reason_code"] == "PROFILE_NOT_FROZEN"
+
+        tron_result = client.post(
+            f"/api/v1/payments/{payment_id}/verify",
+            headers=auth,
+            json={
+                "option_id": "tron-usdt",
+                "transaction_id": "b" * 64,
+                "event_index": 0,
+            },
+        )
+        assert tron_result.status_code == 200
+        assert tron_result.json()["status"] == "INDETERMINATE"
+        assert tron_result.json()["report"]["reason_code"] == "PROFILE_NOT_FROZEN"
+
         payment_status = client.get(
             f"/api/v1/payments/{payment_id}/status", headers=auth
         )
