@@ -140,3 +140,37 @@ def test_public_identity_verifier_reports_indeterminate_without_registry_proof()
     )
     assert rejected.status_code == 200
     assert rejected.json()["status"] == "REJECTED"
+
+
+def test_intent_signature_is_authorized_by_anchor_signed_identity_snapshot():
+    from app.services.merchant_identity_records import authorize_intent_signature
+    from app.services.payment_intents import compute_intent_hash, derive_payment_id
+
+    record = signed_record(1, None, "challenge-auth", "04" * 32, "2026-12-28T00:05:00Z")
+    intent = {
+        "protocol_version": "0.1",
+        "merchant_id": "dns:merchant.example",
+        "order_reference": "order-identity-auth",
+        "order_nonce": "05" * 16,
+        "payment_nonce": "06" * 16,
+        "issued_at": "2026-12-28T00:06:00Z",
+        "expires_at": "2026-12-28T00:20:00Z",
+    }
+    intent["payment_id"] = derive_payment_id(
+        intent["merchant_id"], intent["order_reference"], bytes.fromhex(intent["order_nonce"])
+    )
+    digest = compute_intent_hash(intent)
+    key_id = "merchant-key-1"
+    message = b"CCP-INTENT-SIGN-V1\\x00" + digest + len(key_id).to_bytes(2, "big") + key_id.encode()
+    signature = Ed25519PrivateKey.from_private_bytes(MERCHANT_SEED).sign(message)
+    envelope = {
+        "signature_version": "0.1",
+        "signature_algorithm": "Ed25519",
+        "key_id": key_id,
+        "intent_hash": digest.hex(),
+        "signature": base64.b64encode(signature).decode("ascii"),
+    }
+    result = authorize_intent_signature(intent, envelope, [record])
+    assert result["authorized"] is True
+    assert result["identity_snapshot_version"] == 1
+    assert result["trusted_issuance_time"] is False

@@ -374,7 +374,7 @@ def authorize_intent_signature(intent, signature_envelope, identity_records):
     trusted time, DNS/HTTPS control, Registry event inclusion/finality, or initial
     trustworthy enrollment of the identity anchor.
     """
-    from reference.intent_crypto import verify_signature_envelope
+    from app.services.payment_intents import verify_intent_signature
 
     if not isinstance(intent, dict):
         raise TypeError("Payment Intent must be an object")
@@ -406,10 +406,8 @@ def authorize_intent_signature(intent, signature_envelope, identity_records):
         )
         if effective <= issued_at:
             raise ValueError("Intent signature key was superseded or revoked at issued_at")
-    if not verify_signature_envelope(
-        intent, signature_envelope, bytes.fromhex(key["public_key"])
-    ):
-        raise ValueError("Payment Intent Ed25519 signature is invalid")
+    public_key_b64 = base64.b64encode(bytes.fromhex(key["public_key"])).decode("ascii")
+    verify_intent_signature(intent, signature_envelope, public_key_b64, key_id)
 
     return {
         "authorized": True,
