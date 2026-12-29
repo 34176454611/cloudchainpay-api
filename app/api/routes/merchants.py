@@ -22,7 +22,8 @@ from app.schemas.merchant import (
     MerchantStatusUpdate,
     IdentityChallengeCreated,
     IdentityChallengeStatus,
-    IdentityChallengeVerify,\n    MerchantIdentityVerifyRequest,
+    IdentityChallengeVerify,
+    MerchantIdentityVerifyRequest,
 )
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
 from app.services.merchant_identity import (
