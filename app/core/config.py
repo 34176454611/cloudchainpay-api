@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     ethereum_rpc_urls: str = ""
     tron_rpc_urls: str = ""
     rate_limit_per_minute: int = Field(default=120, ge=1, le=10000)
+    receipt_issuer_id: str = ""
+    receipt_issuer_key_id: str = ""
+    receipt_issuer_private_key_hex: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
