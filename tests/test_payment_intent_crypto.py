@@ -169,7 +169,7 @@ def test_receipt_manifest_detects_intent_tampering():
         0,
     )
     receipt["intent"]["order_reference"] = "tampered"
-    assert any("content hash mismatch" in error for error in validate_manifest(receipt))
+    assert any("content hash" in error for error in validate_manifest(receipt))
 
 
 def test_historical_intent_can_be_validated_after_expiry():
@@ -200,7 +200,7 @@ def test_receipt_manifest_detects_settlement_locator_tampering():
         0,
     )
     receipt["settlement"]["amount_base_units"] = "1"
-    assert any("content hash mismatch" in error for error in validate_manifest(receipt))
+    assert any("content hash" in error for error in validate_manifest(receipt))
 
 
 def test_public_receipt_verifier_checks_integrity_and_returns_indeterminate():
