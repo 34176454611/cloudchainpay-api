@@ -115,3 +115,28 @@ def test_identity_record_chain_checks_predecessor_and_versions():
         assert "predecessor hash" in str(exc)
     else:
         raise AssertionError("wrong predecessor hash was accepted")
+
+
+def test_public_identity_verifier_reports_indeterminate_without_registry_proof():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    record = signed_record(1, None, "challenge-api", "03" * 32, "2026-12-28T00:05:00Z")
+    response = TestClient(app).post(
+        "/api/v1/merchants/identity/verify", json={"records": [record]}
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "INDETERMINATE"
+    checks = {item["check"]: item["status"] for item in response.json()["checks"]}
+    assert checks["identity_record_schema"] == "PASSED"
+    assert checks["identity_anchor_signature_and_history"] == "PASSED"
+    assert checks["domain_control_evidence"] == "NOT_VERIFIED"
+    assert checks["registry_event_and_finality"] == "NOT_VERIFIED"
+
+    tampered = copy.deepcopy(record)
+    tampered["registry_authority"]["authority_epoch"] = 2
+    rejected = TestClient(app).post(
+        "/api/v1/merchants/identity/verify", json={"records": [tampered]}
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "REJECTED"
