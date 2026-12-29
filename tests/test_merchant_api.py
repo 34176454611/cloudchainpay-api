@@ -1,11 +1,11 @@
 import base64
+import uuid
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.api.deps import get_db
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.api_key import ApiKey
@@ -43,7 +43,7 @@ def test_merchant_registration_api_key_hash_scope_and_revocation():
     assert created["identity_status"] == "UNVERIFIED"
 
     with SessionLocal() as db:
-        record = db.query(ApiKey).filter_by(merchant_pk=created["merchant_pk"]).one()
+        record = db.query(ApiKey).filter_by(merchant_pk=uuid.UUID(created["merchant_pk"])).one()
         assert record.key_hash == hash_api_key(raw_key)
         assert raw_key not in record.key_hash
 
