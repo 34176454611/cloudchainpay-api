@@ -9,7 +9,7 @@
 5. Confirm GET /health returns 200 and GET /ready returns 200.
 6. Review the generated OpenAPI document at /docs.
 
-The API container applies Alembic migrations before starting Uvicorn. The Compose setup is intended for a single API container.
+The API container applies Alembic migrations before starting Uvicorn. The Compose setup is intended for a single API container. Both published ports bind to loopback by default so PostgreSQL and the API are not exposed directly to the public network. A production ingress should be configured explicitly rather than relying on the development Compose port mapping.
 
 ## Production deployment target
 

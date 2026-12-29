@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: cloudchainpay
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +18,7 @@ services:
   api:
     build: .
     environment:
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: postgresql+psycopg://cloudchainpay:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/cloudchainpay
       ETHEREUM_RPC_URLS: ${ETHEREUM_RPC_URLS:-}
       TRON_RPC_URLS: ${TRON_RPC_URLS:-}
@@ -27,7 +27,7 @@ services:
       RECEIPT_ISSUER_KEY_ID: ${RECEIPT_ISSUER_KEY_ID:-}
       RECEIPT_ISSUER_PRIVATE_KEY_HEX: ${RECEIPT_ISSUER_PRIVATE_KEY_HEX:-}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
       interval: 15s
