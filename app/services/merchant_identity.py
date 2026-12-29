@@ -3,7 +3,6 @@ import ipaddress
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit
 
 import dns.exception
 import dns.resolver
@@ -42,18 +41,19 @@ def lookup_txt_records(txt_name: str) -> list[str]:
     return [b"".join(answer.strings).decode("utf-8") for answer in answers]
 
 
+def challenge_value_matches(challenge: MerchantIdentityChallenge, challenge_value: str) -> bool:
+    supplied_hash = hashlib.sha256(challenge_value.encode("ascii")).hexdigest()
+    return secrets.compare_digest(supplied_hash, challenge.token_hash)
+
+
 def verify_dns_challenge(challenge: MerchantIdentityChallenge, challenge_value: str) -> bool:
     if challenge.status != "PENDING" or challenge.expires_at <= datetime.now(timezone.utc):
         return False
-    supplied_hash = hashlib.sha256(challenge_value.encode("ascii")).hexdigest()
-    if not secrets.compare_digest(supplied_hash, challenge.token_hash):
+    if not challenge_value_matches(challenge, challenge_value):
         return False
     try:
         return challenge_value in lookup_txt_records(challenge.txt_name)
-    except (
-        dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers,
-        dns.exception.Timeout, OSError, UnicodeDecodeError,
-    ):
+    except dns.exception.DNSException:
         return False
 
 
@@ -62,7 +62,7 @@ def _resolve_public_addresses(domain: str) -> set[str]:
     for record_type in ("A", "AAAA"):
         try:
             answers = dns.resolver.resolve(domain, record_type, lifetime=3.0)
-        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        except dns.exception.DNSException:
             continue
         for answer in answers:
             address = ipaddress.ip_address(answer.to_text())
@@ -116,5 +116,6 @@ async def verify_https_challenge(
                 return isinstance(document, dict) and all(
                     document.get(key) == value for key, value in expected.items()
                 )
-    except (httpx.HTTPError, ValueError, TypeError, json.JSONDecodeError, OSError):
+    except (httpx.HTTPError, ValueError, TypeError, json.JSONDecodeError, OSError,
+            dns.exception.DNSException):
         return False
