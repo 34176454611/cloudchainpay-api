@@ -291,3 +291,13 @@ def test_receipt_without_issuer_key_status_evidence_stays_indeterminate():
         if check["check"] == "receipt_issuer_signature"
     )
     assert issuer_check["status"] == "INDETERMINATE"
+
+
+def test_receipt_verification_attempt_lookup_is_bound_to_exact_transfer_locator():
+    from pathlib import Path
+
+    source = Path("app/api/routes/receipts.py").read_text(encoding="utf-8")
+    lookup = source.split("verification_attempt = db.scalar(", 1)[1].split(")", 1)[0]
+    assert "PaymentVerificationAttempt.option_id == payload.option_id" in lookup
+    assert "PaymentVerificationAttempt.transaction_id == payload.transaction_id" in lookup
+    assert "PaymentVerificationAttempt.event_index == payload.event_index" in lookup

@@ -269,6 +269,8 @@ def create_receipt(
         .where(
             PaymentVerificationAttempt.payment_intent_pk == intent_record.id,
             PaymentVerificationAttempt.option_id == payload.option_id,
+            PaymentVerificationAttempt.transaction_id == payload.transaction_id,
+            PaymentVerificationAttempt.event_index == payload.event_index,
         )
         .order_by(PaymentVerificationAttempt.created_at.desc())
     )
