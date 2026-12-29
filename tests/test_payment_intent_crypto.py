@@ -39,12 +39,12 @@ def make_envelope():
             "option_id": "ethereum-usdt",
             "chain_ref": chain_ref,
             "chain_profile_ref": {
-                "profile_id": "chain.ethereum.mainnet",
+                "profile_id": "eip155.ethereum-mainnet",
                 "profile_version": "0.1.0",
                 "profile_hash": profile_content_hash(load_catalog()["eip155.ethereum-mainnet"], "chain"),
             },
             "asset_ref": {
-                "profile_id": "asset.ethereum.usdt",
+                "profile_id": "asset.usdt.ethereum",
                 "profile_version": "0.1.0",
                 "profile_hash": profile_content_hash(load_catalog()["asset.usdt.ethereum"], "asset"),
                 "standard": "erc20",
