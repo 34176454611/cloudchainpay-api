@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+import json
 import re
+import uuid
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -28,7 +29,25 @@ def _transaction_id_valid(chain_ref: str, transaction_id: str) -> bool:
 
 
 @router.post("/verify")
-def verify_receipt(payload: ReceiptVerifyRequest):
+async def verify_receipt(request: Request):
+    raw_body = await request.body()
+    if len(raw_body) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail={"code": "RECEIPT_TOO_LARGE"})
+
+    def reject_duplicate_pairs(pairs):
+        parsed = {}
+        for key, value in pairs:
+            if key in parsed:
+                raise ValueError("duplicate JSON object key")
+            parsed[key] = value
+        return parsed
+
+    try:
+        parsed = json.loads(raw_body.decode("utf-8"), object_pairs_hook=reject_duplicate_pairs)
+        payload = ReceiptVerifyRequest.model_validate(parsed)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_RECEIPT_JSON"}) from exc
+
     receipt = payload.receipt
     try:
         required = {
@@ -42,12 +61,11 @@ def verify_receipt(payload: ReceiptVerifyRequest):
             raise ValueError("unsupported receipt or protocol version")
         key_ref = receipt["merchant_key_reference"]
         key_id = key_ref["key_id"]
-        validate_intent(receipt["intent"], receipt["merchant_id"], key_id, require_unexpired=False)
+        validate_intent(
+            receipt["intent"], receipt["merchant_id"], key_id, require_unexpired=False
+        )
         digest = verify_intent_signature(
-            receipt["intent"],
-            receipt["merchant_signature"],
-            key_ref["public_key"],
-            key_id,
+            receipt["intent"], receipt["merchant_signature"], key_ref["public_key"], key_id
         )
         if digest != receipt["intent_hash"] or receipt["intent"]["payment_id"] != receipt["payment_id"]:
             raise ValueError("receipt intent binding or Intent Hash mismatch")
@@ -127,9 +145,9 @@ def create_receipt(
     )
     if intent_record is None:
         raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
-    intent = intent_record.envelope["intent"]
     option = next(
-        (item for item in intent["payment_options"] if item["option_id"] == payload.option_id),
+        (item for item in intent_record.envelope["intent"]["payment_options"]
+         if item["option_id"] == payload.option_id),
         None,
     )
     if option is None:
@@ -137,6 +155,13 @@ def create_receipt(
     if not _transaction_id_valid(option["chain_ref"], payload.transaction_id):
         raise HTTPException(status_code=422, detail={"code": "INVALID_TRANSACTION_ID"})
 
+    existing = db.scalar(
+        select(Receipt).where(Receipt.payment_intent_pk == intent_record.id)
+    )
+    if existing is not None:
+        raise HTTPException(status_code=409, detail={"code": "RECEIPT_ALREADY_ISSUED"})
+
+    receipt_id = uuid.uuid4()
     try:
         validate_payment_option_profiles(option)
         document = build_preliminary_receipt(
@@ -150,10 +175,12 @@ def create_receipt(
             payload.transaction_id,
             payload.event_index,
         )
+        document["receipt_id"] = str(receipt_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"code": "INVALID_PROFILE_REFERENCE"}) from exc
 
     record = Receipt(
+        id=receipt_id,
         payment_intent_pk=intent_record.id,
         revision=1,
         verification_status="INDETERMINATE",
