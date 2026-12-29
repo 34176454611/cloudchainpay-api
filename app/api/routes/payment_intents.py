@@ -19,6 +19,7 @@ from app.schemas.payment_intent import (
     PaymentIntentRead,
 )
 from app.services.verification import verify_payment_option
+from app.services.payment_status import aggregate_verification_status
 from app.services.payment_intents import (
     parse_timestamp,
     validate_intent,
@@ -260,7 +261,15 @@ async def verify_payment(
         report=report,
     )
     db.add(attempt)
-    record.verification_status = report["status"]
+    db.flush()
+    attempts = db.scalars(
+        select(PaymentVerificationAttempt)
+        .where(PaymentVerificationAttempt.payment_intent_pk == record.id)
+        .order_by(PaymentVerificationAttempt.created_at.desc())
+    ).all()
+    record.verification_status = aggregate_verification_status(
+        record.envelope["intent"]["payment_options"], attempts
+    )
     record.last_verification_report = report
     db.add(record)
     db.commit()
@@ -270,6 +279,7 @@ async def verify_payment(
         "transaction_id": payload.transaction_id,
         "event_index": payload.event_index,
         "status": report["status"],
+        "verification_status": record.verification_status,
         "verification_policy": "cloudchainpay-mvp-v0.1",
         "verifier_capability": "CHAIN_OBSERVATION_WITH_PROFILE_AND_SOURCE_GATES",
         "report": report,
