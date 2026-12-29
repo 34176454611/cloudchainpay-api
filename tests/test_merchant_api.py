@@ -218,6 +218,41 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         payment_id = created_intent.json()["payment_id"]
         assert payment_id == intent["payment_id"]
 
+        replayed_intent = client.post(
+            "/api/v1/payments/intents", headers=auth, json=envelope
+        )
+        assert replayed_intent.status_code == 200
+        assert replayed_intent.json()["payment_id"] == payment_id
+
+        conflicting_intent = {**intent, "order_nonce": "56" * 16, "payment_nonce": "78" * 16}
+        conflicting_intent["payment_id"] = derive_payment_id(
+            merchant_id, order_reference, bytes.fromhex(conflicting_intent["order_nonce"])
+        )
+        conflicting_digest = compute_intent_hash(conflicting_intent)
+        conflicting_message = (
+            b"CCP-INTENT-SIGN-V1\\x00"
+            + conflicting_digest
+            + len(key_id).to_bytes(2, "big")
+            + key_id.encode("ascii")
+        )
+        conflicting_envelope = {
+            "intent": conflicting_intent,
+            "signature": {
+                "signature_version": "0.1",
+                "signature_algorithm": "Ed25519",
+                "key_id": key_id,
+                "intent_hash": conflicting_digest.hex(),
+                "signature": base64.b64encode(
+                    private_key.sign(conflicting_message)
+                ).decode("ascii"),
+            },
+        }
+        order_conflict = client.post(
+            "/api/v1/payments/intents", headers=auth, json=conflicting_envelope
+        )
+        assert order_conflict.status_code == 409
+        assert order_conflict.json()["error"]["code"] == "ORDER_REFERENCE_CONFLICT"
+
         chain_result = client.post(
             f"/api/v1/payments/{payment_id}/verify",
             headers=auth,

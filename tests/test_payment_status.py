@@ -34,8 +34,8 @@ def test_all_options_rejected_results_in_rejected():
 
 def test_latest_nonverified_option_attempt_is_used_for_rejection_aggregation():
     attempts = [
-        attempt("eth", "REJECTED"),
-        attempt("tron", "REJECTED"),
         attempt("tron", "INDETERMINATE"),
+        attempt("tron", "REJECTED"),
+        attempt("eth", "REJECTED"),
     ]
     assert aggregate_verification_status(OPTIONS, attempts) == "INDETERMINATE"
