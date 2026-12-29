@@ -181,7 +181,7 @@ def test_public_receipt_verifier_checks_integrity_and_returns_indeterminate():
 
     from app.main import app
 
-    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    intent, signature, public_key, _, key_id = make_envelope()
     receipt = build_preliminary_receipt(
         {"intent": intent, "signature": signature},
         {
@@ -204,7 +204,7 @@ def test_public_receipt_verifier_rejects_tampered_signature():
 
     from app.main import app
 
-    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    intent, signature, public_key, _, key_id = make_envelope()
     receipt = build_preliminary_receipt(
         {"intent": intent, "signature": signature},
         {
