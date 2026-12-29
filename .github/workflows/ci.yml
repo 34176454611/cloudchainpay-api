@@ -43,3 +43,5 @@ jobs:
         run: alembic check
       - name: Test
         run: pytest
+      - name: Build Docker image
+        run: docker build --tag cloudchainpay-api:ci .
