@@ -29,7 +29,7 @@ router = APIRouter(prefix="/merchants", tags=["merchants"])
 @router.post("", response_model=MerchantCreated, status_code=201)
 def create_merchant(payload: MerchantCreate, db: Session = Depends(get_db)):
     merchant_id = f"dns:{payload.domain}"
-    existing = db.scalar(select(Merchant).where(Merchant.merchant_id == merchant_id))
+    existing = db.scalar(select(Merchant).where(Merchant.merchant_id == merchant_id, Merchant.identity_status == "VERIFIED"))
     if existing is not None:
         raise HTTPException(status_code=409, detail={"code": "MERCHANT_ALREADY_EXISTS"})
 
@@ -219,7 +219,11 @@ def verify_identity_challenge(
     current.identity_status = "VERIFIED"
     current.status = "ACTIVE"
     db.add(current)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={"code": "MERCHANT_DOMAIN_ALREADY_CLAIMED"}) from exc
     db.refresh(challenge)
     return IdentityChallengeStatus(
         challenge_id=challenge.id,

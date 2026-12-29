@@ -57,6 +57,5 @@ def verify_dns_challenge(db: Session, challenge: MerchantIdentityChallenge) -> b
             challenge.status = "VERIFIED"
             challenge.verified_at = now
             db.add(challenge)
-            db.commit()
             return True
     return False

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, String, func
+from sqlalchemy import DateTime, Index, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -14,9 +14,13 @@ if TYPE_CHECKING:
 
 class Merchant(Base):
     __tablename__ = "merchants"
+    __table_args__ = (
+        Index("uq_merchants_verified_merchant_id", "merchant_id", unique=True,
+              postgresql_where=text("identity_status = 'VERIFIED'")),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    merchant_id: Mapped[str] = mapped_column(String(257), unique=True, nullable=False, index=True)
+    merchant_id: Mapped[str] = mapped_column(String(257), nullable=False, index=True)
     display_name: Mapped[str] = mapped_column(String(160), nullable=False)
     signing_key_id: Mapped[str] = mapped_column(String(128), nullable=False)
     signing_public_key: Mapped[str] = mapped_column(String(64), nullable=False)
