@@ -1,0 +1,104 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_merchant
+from app.db.session import get_db
+from app.models.merchant import Merchant
+from app.models.payment_intent import PaymentIntent
+from app.schemas.payment_intent import PaymentIntentCreated, PaymentIntentEnvelope, PaymentIntentRead
+from app.services.payment_intents import parse_timestamp, validate_intent, verify_intent_signature
+
+router = APIRouter(prefix="/payments", tags=["payment intents"])
+
+
+def _serialize(record: PaymentIntent) -> PaymentIntentRead:
+    intent = record.envelope["intent"]
+    return PaymentIntentRead(
+        payment_id=record.payment_id,
+        merchant_id=intent["merchant_id"],
+        order_reference=record.order_reference,
+        intent_hash=record.intent_hash,
+        status=record.status,
+        issued_at=intent["issued_at"],
+        expires_at=intent["expires_at"],
+        envelope=record.envelope,
+    )
+
+
+@router.post("/intents", response_model=PaymentIntentCreated, status_code=201)
+def create_payment_intent(
+    payload: PaymentIntentEnvelope,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    try:
+        validate_intent(payload.intent, merchant.merchant_id, merchant.signing_key_id)
+        digest = verify_intent_signature(
+            payload.intent, payload.signature, merchant.signing_public_key, merchant.signing_key_id
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_PAYMENT_INTENT", "message": str(exc)}) from exc
+
+    payment_id = payload.intent["payment_id"]
+    existing = db.scalar(select(PaymentIntent).where(PaymentIntent.payment_id == payment_id))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail={"code": "PAYMENT_INTENT_ALREADY_EXISTS"})
+    record = PaymentIntent(
+        merchant_pk=merchant.id,
+        payment_id=payment_id,
+        order_reference=payload.intent["order_reference"],
+        intent_hash=digest,
+        envelope=payload.model_dump(mode="json"),
+        status="CREATED",
+        issued_at=parse_timestamp(payload.intent["issued_at"]),
+        expires_at=parse_timestamp(payload.intent["expires_at"]),
+    )
+    db.add(record)
+    try:
+        db.commit()
+        db.refresh(record)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={"code": "PAYMENT_INTENT_ALREADY_EXISTS"}) from exc
+    return PaymentIntentCreated(
+        payment_id=record.payment_id,
+        intent_hash=record.intent_hash,
+        status=record.status,
+        created_at=record.created_at.isoformat(),
+    )
+
+
+@router.get("/{payment_id}", response_model=PaymentIntentRead)
+def get_payment_intent(
+    payment_id: str,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(PaymentIntent).where(
+            PaymentIntent.payment_id == payment_id,
+            PaymentIntent.merchant_pk == merchant.id,
+        )
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
+    return _serialize(record)
+
+
+@router.get("/{payment_id}/status")
+def get_payment_intent_status(
+    payment_id: str,
+    merchant: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(PaymentIntent).where(
+            PaymentIntent.payment_id == payment_id,
+            PaymentIntent.merchant_pk == merchant.id,
+        )
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail={"code": "PAYMENT_INTENT_NOT_FOUND"})
+    return {"payment_id": record.payment_id, "status": record.status}

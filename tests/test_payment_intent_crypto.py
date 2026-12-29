@@ -1,0 +1,94 @@
+import base64
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from app.services.payment_intents import (
+    compute_intent_hash,
+    validate_intent,
+    verify_intent_signature,
+)
+from reference.payment_id import derive_payment_id
+from reference.recipient_commitment import derive_recipient_commitment
+
+
+def make_envelope():
+    private = Ed25519PrivateKey.generate()
+    public_raw = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    merchant_id = "dns:merchant.example.com"
+    nonce = "01" * 16
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    issued = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = (now + timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    chain_ref = "eip155:1"
+    recipient = "0x1111111111111111111111111111111111111111"
+    intent = {
+        "protocol_version": "0.1",
+        "merchant_id": merchant_id,
+        "payment_id": derive_payment_id(merchant_id, "order-123", bytes.fromhex(nonce)),
+        "order_reference": "order-123",
+        "order_nonce": nonce,
+        "payment_nonce": "02" * 16,
+        "payment_options": [{
+            "option_id": "ethereum-usdt",
+            "chain_ref": chain_ref,
+            "chain_profile_ref": {
+                "profile_id": "chain.ethereum.mainnet",
+                "profile_version": "0.1.0",
+                "profile_hash": "a" * 64,
+            },
+            "asset_ref": {
+                "profile_id": "asset.ethereum.usdt",
+                "profile_version": "0.1.0",
+                "profile_hash": "b" * 64,
+                "standard": "erc20",
+                "identifier": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+                "decimals": 6,
+            },
+            "recipient": recipient,
+            "amount_base_units": "2500000",
+            "binding_profile": "evm-erc20-transfer-v0.1",
+            "finality_profile": "ethereum-mainnet-finalized-v0.1",
+            "recipient_commitment": derive_recipient_commitment(chain_ref, recipient),
+        }],
+        "issued_at": issued,
+        "expires_at": expires,
+    }
+    digest = compute_intent_hash(intent)
+    key_id = "merchant-key-1"
+    msg = b"CCP-INTENT-SIGN-V1\\x00" + digest + len(key_id).to_bytes(2, "big") + key_id.encode()
+    sig = private.sign(msg)
+    envelope = {
+        "signature_version": "0.1",
+        "signature_algorithm": "Ed25519",
+        "key_id": key_id,
+        "intent_hash": digest.hex(),
+        "signature": base64.b64encode(sig).decode(),
+    }
+    return intent, envelope, base64.b64encode(public_raw).decode(), merchant_id, key_id
+
+
+def test_protocol_v01_intent_signature_and_payment_id():
+    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    validate_intent(intent, merchant_id, key_id)
+    assert verify_intent_signature(intent, signature, public_key, key_id) == signature["intent_hash"]
+
+
+def test_signature_tampering_is_rejected():
+    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    signature["signature"] = base64.b64encode(bytes(64)).decode()
+    validate_intent(intent, merchant_id, key_id)
+    with pytest.raises(ValueError):
+        verify_intent_signature(intent, signature, public_key, key_id)
+
+
+def test_payment_id_cannot_be_replaced_by_arbitrary_value():
+    intent, _, _, merchant_id, key_id = make_envelope()
+    intent["payment_id"] = "ccp1_" + "0" * 64
+    with pytest.raises(ValueError):
+        validate_intent(intent, merchant_id, key_id)
