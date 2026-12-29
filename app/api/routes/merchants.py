@@ -1,0 +1,75 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_merchant
+from app.db.session import get_db
+from app.models.api_key import ApiKey
+from app.models.merchant import Merchant
+from app.schemas.merchant import MerchantCreate, MerchantCreated, MerchantRead
+from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
+
+router = APIRouter(prefix="/merchants", tags=["merchants"])
+
+
+@router.post("", response_model=MerchantCreated, status_code=201)
+def create_merchant(payload: MerchantCreate, db: Session = Depends(get_db)):
+    merchant_id = f"dns:{payload.domain}"
+    existing = db.scalar(select(Merchant).where(Merchant.merchant_id == merchant_id))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail={"code": "MERCHANT_ALREADY_EXISTS"})
+
+    raw_key, key_prefix, key_hash = generate_api_key()
+    merchant = Merchant(
+        merchant_id=merchant_id,
+        display_name=payload.display_name,
+        signing_key_id=payload.signing_key_id,
+        signing_public_key=payload.signing_public_key,
+        status="ACTIVE",
+        identity_status="UNVERIFIED",
+    )
+    db.add(merchant)
+    try:
+        db.flush()
+        api_key = ApiKey(
+            merchant_pk=merchant.id,
+            key_prefix=key_prefix,
+            key_hash=key_hash,
+            scopes=DEFAULT_SCOPES,
+            status="ACTIVE",
+        )
+        db.add(api_key)
+        db.commit()
+        db.refresh(merchant)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail={"code": "MERCHANT_ALREADY_EXISTS"}
+        ) from exc
+
+    return MerchantCreated(
+        merchant_id=merchant.merchant_id,
+        merchant_pk=merchant.id,
+        display_name=merchant.display_name,
+        status=merchant.status,
+        identity_status=merchant.identity_status,
+        signing_key_id=merchant.signing_key_id,
+        api_key=raw_key,
+        api_key_prefix=key_prefix,
+        api_key_scopes=DEFAULT_SCOPES,
+        created_at=merchant.created_at,
+    )
+
+
+@router.get("/{merchant_id}", response_model=MerchantRead)
+def get_merchant(
+    merchant_id: str,
+    current: Merchant = Depends(get_current_merchant),
+    db: Session = Depends(get_db),
+):
+    if current.merchant_id != merchant_id:
+        raise HTTPException(status_code=403, detail={"code": "MERCHANT_SCOPE_VIOLATION"})
+    return current

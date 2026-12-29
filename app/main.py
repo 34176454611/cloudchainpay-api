@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.routes.merchants import router as merchants_router
 from app.core.config import get_settings
 from app.db.session import engine
 
@@ -14,6 +15,7 @@ app = FastAPI(
     version="0.1.0",
     description="Merchant payment intent and blockchain payment evidence API.",
 )
+app.include_router(merchants_router, prefix=settings.api_prefix)
 
 
 @app.middleware("http")
