@@ -125,7 +125,7 @@ def get_payment_intent(
 @router.get("/{payment_id}/status")
 def get_payment_intent_status(
     payment_id: str,
-    merchant: Merchant = Depends(get_current_merchant),
+    merchant: Merchant = Depends(require_scope("payment_intent:read")),
     db: Session = Depends(get_db),
 ):
     record = db.scalar(
