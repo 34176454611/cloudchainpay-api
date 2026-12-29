@@ -26,7 +26,7 @@ from app.schemas.merchant import (
     MerchantIdentityVerifyRequest,
 )
 from app.services.api_keys import DEFAULT_SCOPES, generate_api_key
-from app.services.merchant_identity_records import validate_identity_record_chain
+from app.services.merchant_identity_records import (\n    authorize_intent_signature,\n    validate_identity_record_chain,\n)
 from app.services.merchant_identity import (
     challenge_value_matches,
     create_dns_challenge,
@@ -265,6 +265,11 @@ async def verify_merchant_identity_history(payload: MerchantIdentityVerifyReques
         for record in payload.records:
             IDENTITY_RECORD_VALIDATOR.validate(record)
         history = validate_identity_record_chain(payload.records)
+        intent_authorization = None
+        if payload.intent is not None:
+            intent_authorization = authorize_intent_signature(
+                payload.intent, payload.signature, payload.records
+            )
     except ValidationError as exc:
         return {
             "status": "REJECTED",
@@ -288,10 +293,10 @@ async def verify_merchant_identity_history(payload: MerchantIdentityVerifyReques
         "merchant_id": history["merchant_id"],
         "identity_version": history["identity_version"],
         "identity_record_hash": history["identity_record_hash"],
-        "expected_registry_event_type": history["expected_registry_event_type"],
+        "expected_registry_event_type": history["expected_registry_event_type"],\n        "intent_authorization": intent_authorization,
         "checks": [
             {"check": "identity_record_schema", "status": "PASSED"},
-            {"check": "identity_anchor_signature_and_history", "status": "PASSED"},
+            {"check": "identity_anchor_signature_and_history", "status": "PASSED"},\n            {"check": "intent_signer_authorization", "status": "PASSED" if intent_authorization else "NOT_PROVIDED"},
             {
                 "check": "domain_control_evidence",
                 "status": "PASSED" if domain_control_verified else "NOT_VERIFIED",

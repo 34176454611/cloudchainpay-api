@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class MerchantCreate(BaseModel):
@@ -107,3 +107,11 @@ class IdentityChallengeStatus(BaseModel):
 
 class MerchantIdentityVerifyRequest(BaseModel):
     records: list[dict] = Field(min_length=1, max_length=32)
+    intent: dict | None = None
+    signature: dict | None = None
+
+    @model_validator(mode="after")
+    def validate_intent_signature_pair(self):
+        if (self.intent is None) != (self.signature is None):
+            raise ValueError("intent and signature must be supplied together")
+        return self

@@ -174,6 +174,17 @@ def test_intent_signature_is_authorized_by_anchor_signed_identity_snapshot():
     assert result["authorized"] is True
     assert result["identity_snapshot_version"] == 1
     assert result["trusted_issuance_time"] is False
+    from fastapi.testclient import TestClient
+    from app.main import app
+    response = TestClient(app).post(
+        "/api/v1/merchants/identity/verify",
+        json={"records": [record], "intent": intent, "signature": envelope},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "INDETERMINATE"
+    checks = {item["check"]: item["status"] for item in response.json()["checks"]}
+    assert checks["intent_signer_authorization"] == "PASSED"
+    assert response.json()["intent_authorization"]["authorized"] is True
 
 
 def test_domain_binding_reacquisition_requires_matching_dns_and_https(monkeypatch):
