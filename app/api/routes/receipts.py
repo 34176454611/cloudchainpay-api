@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import uuid
@@ -8,13 +9,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_scope
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.merchant import Merchant
 from app.models.payment_intent import PaymentIntent
 from app.models.receipt import Receipt
 from app.profiles.catalog import validate_payment_option_profiles
 from app.schemas.receipt import ReceiptCreateRequest, ReceiptCreated, ReceiptVerifyRequest
+from app.schemas.receipt_schema import validate_receipt_schema
 from app.services.payment_intents import validate_intent, verify_intent_signature
+from app.services.receipt_crypto import (
+    attach_receipt_issuer_attestation,
+    verify_receipt_issuer_attestation,
+)
 from app.services.receipts import build_preliminary_receipt, validate_manifest
 from app.services.verification import verify_payment_option
 
@@ -69,77 +76,72 @@ async def verify_receipt(request: Request):
 
     receipt = payload.receipt
     try:
-        required = {
-            "receipt_version", "protocol_version", "receipt_id", "receipt_revision",
-            "payment_id", "merchant_id", "intent", "intent_hash", "merchant_signature",
-            "merchant_key_reference", "evidence_manifest", "verification",
-        }
-        if not required.issubset(receipt):
-            raise ValueError("receipt is missing required protocol fields")
-        if receipt["receipt_version"] != "0.1" or receipt["protocol_version"] != "0.1":
-            raise ValueError("unsupported receipt or protocol version")
-        try:
-            uuid.UUID(receipt["receipt_id"])
-        except (ValueError, TypeError, AttributeError) as exc:
-            raise ValueError("receipt_id must be a UUID") from exc
-        if not isinstance(receipt["receipt_revision"], int) or receipt["receipt_revision"] < 1:
-            raise ValueError("receipt_revision must be a positive integer")
-        if receipt["merchant_id"] != receipt["intent"]["merchant_id"]:
-            raise ValueError("receipt Merchant ID does not match signed Intent")
+        validate_receipt_schema(receipt)
+        key_evidence = receipt["issuer_key_status_evidence"]
+        issuer_signature = receipt["issuer_signature"]
+        if (
+            key_evidence["issuer_id"] != issuer_signature["issuer_id"]
+            or key_evidence["key_id"] != issuer_signature["key_id"]
+            or key_evidence["algorithm"] != issuer_signature["algorithm"]
+        ):
+            raise ValueError("Receipt Issuer key-status evidence does not match signature envelope")
+        public_key_b64 = key_evidence["public_key"]
+        public_key_raw = base64.b64decode(public_key_b64, validate=True)
+        if len(public_key_raw) != 32 or base64.b64encode(public_key_raw).decode("ascii") != public_key_b64:
+            raise ValueError("Receipt Issuer public key must be canonical Base64 of 32 bytes")
+        if not verify_receipt_issuer_attestation(receipt, public_key_raw):
+            raise ValueError("Receipt Issuer Ed25519 signature is invalid")
+
         key_ref = receipt["merchant_key_reference"]
+        key_id = key_ref["key_id"]
         if key_ref["signing_algorithm"] != "Ed25519":
             raise ValueError("unsupported merchant signing algorithm")
-        key_id = key_ref["key_id"]
         validate_intent(
             receipt["intent"], receipt["merchant_id"], key_id, require_unexpired=False
         )
         digest = verify_intent_signature(
             receipt["intent"], receipt["merchant_signature"], key_ref["public_key"], key_id
         )
-        if digest != receipt["intent_hash"] or receipt["intent"]["payment_id"] != receipt["payment_id"]:
-            raise ValueError("receipt intent binding or Intent Hash mismatch")
+        if (
+            digest != receipt["intent_hash"]
+            or receipt["intent"]["payment_id"] != receipt["payment_id"]
+            or receipt["intent"]["merchant_id"] != receipt["merchant_id"]
+        ):
+            raise ValueError("receipt Intent binding or Intent Hash mismatch")
+
         manifest_errors = validate_manifest(receipt)
         if manifest_errors:
             raise ValueError("; ".join(manifest_errors))
-        option_id = receipt.get("selected_option_id")
-        options = receipt["intent"]["payment_options"]
-        option = next((item for item in options if item["option_id"] == option_id), None)
-        if option is None:
-            raise ValueError("receipt selected option is not present in signed Intent")
-        chain, asset = validate_payment_option_profiles(option)
+
         settlement = receipt["settlement"]
+        options = receipt["intent"]["payment_options"]
+        matching_options = [
+            option for option in options
+            if option["chain_ref"] == settlement["chain_ref"]
+            and option["asset_ref"] == settlement["asset_ref"]
+            and option["recipient"] == settlement["recipient"]
+            and option["amount_base_units"] == settlement["amount_base_units"]
+        ]
+        if len(matching_options) != 1:
+            raise ValueError("receipt settlement does not identify exactly one signed Payment Option")
+        option = matching_options[0]
+        chain, asset = validate_payment_option_profiles(option)
+
         binding = receipt["binding"]
         if settlement["evidence_status"] != "UNVERIFIED":
             raise ValueError("preliminary receipt must not claim verified settlement evidence")
-        if binding["status"] != "NOT_EVALUATED":
+        if binding["status"] != "NOT_EVALUATED" or binding["mode"] != "ADDRESS_BINDING":
             raise ValueError("preliminary receipt must not claim evaluated payment binding")
-        if settlement["chain_ref"] != option["chain_ref"]:
-            raise ValueError("receipt settlement ChainRef does not match signed option")
-        if settlement["asset_ref"] != option["asset_ref"]:
-            raise ValueError("receipt settlement AssetRef does not match signed option")
-        if settlement["recipient"] != option["recipient"]:
-            raise ValueError("receipt settlement recipient does not match signed option")
-        if settlement["amount_base_units"] != option["amount_base_units"]:
-            raise ValueError("receipt settlement amount does not match signed option")
         if (
-            binding["mode"] != "ADDRESS_BINDING"
-            or binding["expected_recipient"] != option["recipient"]
+            binding["expected_recipient"] != option["recipient"]
             or binding["expected_asset"] != option["asset_ref"]
             or binding["expected_amount_base_units"] != option["amount_base_units"]
         ):
             raise ValueError("receipt binding expectations do not match signed option")
         if (
-            receipt["profile_context"]["chain_profile_id"] != chain["profile_id"]
-            or receipt["profile_context"]["chain_profile_version"] != chain["profile_version"]
-            or receipt["profile_context"]["asset_profile_id"] != asset["profile_id"]
-            or receipt["profile_context"]["asset_profile_version"] != asset["profile_version"]
-            or receipt["profile_context"]["chain_profile_status"] != chain["status"]
-            or receipt["profile_context"]["asset_profile_status"] != asset["status"]
-        ):
-            raise ValueError("receipt profile context does not match exact profile references")
-        if (
             not _transaction_id_valid(option["chain_ref"], settlement["transaction_id"])
             or not isinstance(settlement["event_index"], int)
+            or isinstance(settlement["event_index"], bool)
             or settlement["event_index"] < 0
         ):
             raise ValueError("receipt settlement locator is malformed")
@@ -150,6 +152,9 @@ async def verify_receipt(request: Request):
             or locator["event_index"] != settlement["event_index"]
         ):
             raise ValueError("receipt binding locator does not match settlement locator")
+        chain_report = await verify_payment_option(
+            option, settlement["transaction_id"], settlement["event_index"]
+        )
     except (ValueError, TypeError, KeyError) as exc:
         return {
             "status": "REJECTED",
@@ -157,33 +162,35 @@ async def verify_receipt(request: Request):
             "checks": [{"check": "receipt_integrity_and_signature", "status": "FAILED", "reason": str(exc)}],
         }
 
-    chain_report = await verify_payment_option(
-        option, settlement["transaction_id"], settlement["event_index"]
-    )
     checks = [
-        {"check": "receipt_integrity_and_signature", "status": "PASSED"},
+        {"check": "receipt_schema_and_content_hash", "status": "PASSED"},
+        {"check": "receipt_issuer_signature", "status": "PASSED"},
+        {"check": "receipt_issuer_authority", "status": "INDETERMINATE",
+         "reason": "Embedded issuer public key is not anchored to a trusted issuer registry."},
+        {"check": "merchant_intent_signature", "status": "PASSED"},
         {"check": "payment_id_derivation", "status": "PASSED"},
         {"check": "chain_profile_eligibility", "status": "INDETERMINATE",
          "profile_status": chain.get("status")},
         {"check": "asset_profile_eligibility", "status": "INDETERMINATE",
          "profile_status": asset.get("status")},
         {"check": "merchant_identity", "status": "INDETERMINATE",
-         "reason": "Embedded key reference is not a domain identity proof."},
+         "reason": "Embedded merchant key reference is not a domain identity proof."},
         {"check": "blockchain_transfer", "status": chain_report["status"],
          "report": chain_report},
         {"check": "registry_claim", "status": "NOT_PERFORMED",
          "reason": "Registry is not deployed."},
         {"check": "finality", "status": "NOT_PERFORMED",
-         "reason": "Finality profile is not frozen."},
+         "reason": "Finality profile and source-independence policy are not frozen."},
     ]
     return {
         "status": "INDETERMINATE",
         "verification_policy": "cloudchainpay-mvp-v0.1",
-        "verifier_capability": "PARTIAL_RECEIPT_INTEGRITY_SIGNATURE_AND_CHAIN_OBSERVATION",
+        "verifier_capability": "PARTIAL_RECEIPT_SCHEMA_HASH_SIGNATURE_AND_CHAIN_OBSERVATION",
         "checks": checks,
         "limitations": [
+            "The embedded Receipt Issuer key is cryptographically valid but has no independent trust anchor.",
             "Cryptographic validity of the embedded Intent does not prove merchant domain ownership.",
-            "Any chain observation is limited to configured RPC sources and is not trusted until source independence and finality policies are frozen.",
+            "Current candidate profiles prevent production blockchain verification.",
             "No Registry claim or finality proof was verified.",
         ],
     }
@@ -236,9 +243,20 @@ def create_receipt(
     if existing is not None:
         raise HTTPException(status_code=409, detail={"code": "RECEIPT_ALREADY_ISSUED"})
 
+    settings = get_settings()
+    if not all((
+        settings.receipt_issuer_id,
+        settings.receipt_issuer_key_id,
+        settings.receipt_issuer_private_key_hex,
+    )):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "RECEIPT_ISSUER_NOT_CONFIGURED",
+                    "message": "A persistent Receipt Issuer signing key must be configured."},
+        )
+
     receipt_id = uuid.uuid4()
     try:
-        validate_payment_option_profiles(option)
         document = build_preliminary_receipt(
             intent_record.envelope,
             {
@@ -252,8 +270,21 @@ def create_receipt(
             intent_record.last_verification_report,
         )
         document["receipt_id"] = str(receipt_id)
+        attach_receipt_issuer_attestation(
+            document,
+            settings.receipt_issuer_id,
+            settings.receipt_issuer_key_id,
+            settings.receipt_issuer_private_key_hex,
+        )
+        validate_receipt_schema(document)
+        manifest_errors = validate_manifest(document)
+        if manifest_errors:
+            raise ValueError("; ".join(manifest_errors))
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail={"code": "INVALID_PROFILE_REFERENCE"}) from exc
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "RECEIPT_ISSUER_OR_SCHEMA_CONFIGURATION_INVALID"},
+        ) from exc
 
     record = Receipt(
         id=receipt_id,
