@@ -310,3 +310,28 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         assert after_revoke.status_code == 401
     finally:
         _clear_database()
+
+
+def test_pending_registration_does_not_reserve_a_merchant_domain():
+    _clear_database()
+    try:
+        key = Ed25519PrivateKey.generate()
+        public_key = key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        payload = {
+            "display_name": "Pending Merchant",
+            "domain": "claim-race.example.com",
+            "signing_key_id": "primary",
+            "signing_public_key": base64.b64encode(public_key).decode("ascii"),
+        }
+        first = client.post("/api/v1/merchants", json=payload)
+        second = client.post("/api/v1/merchants", json=payload)
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert first.json()["status"] == "PENDING"
+        assert second.json()["status"] == "PENDING"
+        assert first.json()["merchant_pk"] != second.json()["merchant_pk"]
+    finally:
+        _clear_database()
