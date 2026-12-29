@@ -263,6 +263,15 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         forbidden = client.get("/api/v1/merchants/me/api-keys", headers=limited_auth)
         assert forbidden.status_code == 403
         assert forbidden.json()["error"]["code"] == "INSUFFICIENT_API_KEY_SCOPE"
+        with SessionLocal() as db:
+            expiring_record = db.query(ApiKey).filter_by(
+                key_prefix=new_key.json()["api_key_prefix"]
+            ).one()
+            expiring_record.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            db.commit()
+        expired = client.get(f"/api/v1/merchants/{merchant_id}", headers=limited_auth)
+        assert expired.status_code == 401
+        assert expired.json()["error"]["code"] == "API_KEY_EXPIRED"
 
         revoked = client.delete(
             f"/api/v1/merchants/me/api-keys/{new_key.json()['api_key_id']}",
