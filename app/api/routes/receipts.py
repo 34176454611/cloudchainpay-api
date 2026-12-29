@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import re
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -42,7 +42,7 @@ def verify_receipt(payload: ReceiptVerifyRequest):
             raise ValueError("unsupported receipt or protocol version")
         key_ref = receipt["merchant_key_reference"]
         key_id = key_ref["key_id"]
-        validate_intent(receipt["intent"], receipt["merchant_id"], key_id)
+        validate_intent(receipt["intent"], receipt["merchant_id"], key_id, require_unexpired=False)
         digest = verify_intent_signature(
             receipt["intent"],
             receipt["merchant_signature"],

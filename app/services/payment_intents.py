@@ -72,7 +72,7 @@ def _check_json_tree(value) -> None:
         raise ValueError("value is outside the JSON data model")
 
 
-def validate_intent(intent: dict, expected_merchant_id: str, expected_key_id: str) -> None:
+def validate_intent(\n    intent: dict, expected_merchant_id: str, expected_key_id: str, require_unexpired: bool = True\n) -> None:
     _require(isinstance(intent, dict), "intent must be an object")
     required = {
         "protocol_version", "merchant_id", "payment_id", "order_reference",
@@ -181,7 +181,7 @@ def validate_intent(intent: dict, expected_merchant_id: str, expected_key_id: st
         parsed_times[field] = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     _require(parsed_times["expires_at"] > parsed_times["issued_at"], "expires_at must be later than issued_at")
-    _require(parsed_times["expires_at"] > now, "Payment Intent has expired")
+    if require_unexpired:\n        _require(parsed_times["expires_at"] > now, "Payment Intent has expired")
     _require(parsed_times["issued_at"] <= now, "Payment Intent issued_at is in the future")
     _check_json_tree(intent)
     rfc8785.dumps(intent)
