@@ -90,6 +90,10 @@ async def verify_receipt(request: Request):
         chain, asset = validate_payment_option_profiles(option)
         settlement = receipt["settlement"]
         binding = receipt["binding"]
+        if settlement["evidence_status"] != "UNVERIFIED":
+            raise ValueError("preliminary receipt must not claim verified settlement evidence")
+        if binding["status"] != "NOT_EVALUATED":
+            raise ValueError("preliminary receipt must not claim evaluated payment binding")
         if settlement["chain_ref"] != option["chain_ref"]:
             raise ValueError("receipt settlement ChainRef does not match signed option")
         if settlement["asset_ref"] != option["asset_ref"]:
@@ -110,6 +114,8 @@ async def verify_receipt(request: Request):
             or receipt["profile_context"]["chain_profile_version"] != chain["profile_version"]
             or receipt["profile_context"]["asset_profile_id"] != asset["profile_id"]
             or receipt["profile_context"]["asset_profile_version"] != asset["profile_version"]
+            or receipt["profile_context"]["chain_profile_status"] != chain["status"]
+            or receipt["profile_context"]["asset_profile_status"] != asset["status"]
         ):
             raise ValueError("receipt profile context does not match exact profile references")
         if (

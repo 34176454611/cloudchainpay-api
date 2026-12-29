@@ -174,3 +174,49 @@ def test_receipt_manifest_detects_settlement_locator_tampering():
     )
     receipt["settlement"]["amount_base_units"] = "1"
     assert any("content hash mismatch" in error for error in validate_manifest(receipt))
+
+
+def test_public_receipt_verifier_checks_integrity_and_returns_indeterminate():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    receipt = build_preliminary_receipt(
+        {"intent": intent, "signature": signature},
+        {
+            "signing_key_id": key_id,
+            "signing_public_key": public_key,
+            "identity_status": "UNVERIFIED",
+        },
+        intent["payment_options"][0],
+        "0x" + "4" * 64,
+        0,
+    )
+    response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})
+    assert response.status_code == 200
+    assert response.json()["status"] == "INDETERMINATE"
+    assert response.json()["verifier_capability"] == "PARTIAL_RECEIPT_INTEGRITY_AND_SIGNATURE"
+
+
+def test_public_receipt_verifier_rejects_tampered_signature():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    intent, signature, public_key, merchant_id, key_id = make_envelope()
+    receipt = build_preliminary_receipt(
+        {"intent": intent, "signature": signature},
+        {
+            "signing_key_id": key_id,
+            "signing_public_key": public_key,
+            "identity_status": "UNVERIFIED",
+        },
+        intent["payment_options"][0],
+        "0x" + "5" * 64,
+        0,
+    )
+    receipt["merchant_signature"]["signature"] = "A" * 88
+    response = TestClient(app).post("/api/v1/receipts/verify", json={"receipt": receipt})
+    assert response.status_code == 200
+    assert response.json()["status"] == "REJECTED"
