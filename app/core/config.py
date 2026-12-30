@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     database_url: str = Field(min_length=1)
     request_id_header: str = "X-Request-ID"
+    public_website_origins: str = "https://cloudchainpay.com"
     ethereum_rpc_urls: str = ""
     tron_rpc_urls: str = ""
     rate_limit_per_minute: int = Field(default=120, ge=1, le=10000)
