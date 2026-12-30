@@ -140,7 +140,7 @@ def health():
     return {"status": "ok", "service": "cloudchainpay-api"}
 
 
-@app.get("/api/v1/public/stats", tags=["public analytics"])
+@app.get(f"{settings.api_prefix}/public/stats", tags=["public analytics"])
 def public_stats(db: Session = Depends(get_db)):
     """Return aggregate public counters only; never expose merchant or payment identifiers."""
     return {
