@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -32,6 +33,13 @@ app = FastAPI(
 app.include_router(merchants_router, prefix=settings.api_prefix)
 app.include_router(payment_intents_router, prefix=settings.api_prefix)
 app.include_router(receipts_router, prefix=settings.api_prefix)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in settings.public_website_origins.split(",") if origin.strip()],
+    allow_credentials=False,
+    allow_methods=["GET", "OPTIONS"],
+    allow_headers=["Accept"],
+)
 
 _rate_events: dict[str, deque[float]] = defaultdict(deque)
 _rate_lock = asyncio.Lock()
