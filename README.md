@@ -36,6 +36,7 @@ CloudChainPay API is the Python MVP service for merchant authentication, signed 
 - POST /api/v1/payments/intents, GET /api/v1/payments/{payment_id}, GET /api/v1/payments/{payment_id}/status
 - POST /api/v1/payments/{payment_id}/verify, GET /api/v1/payments/{payment_id}/verifications
 - POST /api/v1/receipts/payments/{payment_id}, GET /api/v1/receipts/{receipt_id}, POST /api/v1/receipts/verify
+- GET /api/v1/public/stats (aggregate public metrics; no merchant or payment identifiers)
 
 See docs/MERCHANT-INTEGRATION.md for request formats and examples, docs/DEPLOYMENT.md for deployment requirements, and docs/MVP-IMPLEMENTATION-STATUS.md for implementation boundaries. Receipt issuance requires a persistent Receipt Issuer key supplied through environment configuration.
 
@@ -53,3 +54,8 @@ Active development is on develop. main remains the production baseline and is no
 
 
 Merchant onboarding requires the paired DNS TXT and HTTPS domain-control challenge described in [the Merchant Integration Guide](docs/MERCHANT-INTEGRATION.md). Domain control alone does not activate a merchant; full identity activation remains gated on Registry identity binding.
+
+
+## Public analytics endpoint
+
+`GET /api/v1/public/stats` returns aggregate counts for verified merchants, payment intents, verification attempts, and issued receipts. It does not return merchant identifiers, payment identifiers, transaction hashes, amounts, or receipt contents. The endpoint is intended for the public CloudChainPay website and should be polled conservatively. Counts are database totals, not a claim of independently verified network-wide activity; verification semantics remain subject to the production gates documented above.
