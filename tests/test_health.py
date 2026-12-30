@@ -1,5 +1,8 @@
+from unittest.mock import Mock
+
 from fastapi.testclient import TestClient
 
+from app.db.session import get_db
 from app.main import app
 
 client = TestClient(app)
@@ -54,3 +57,31 @@ def test_receipt_verification_body_limit():
     )
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "RECEIPT_TOO_LARGE"
+
+
+def test_public_stats_returns_aggregate_counts_only():
+    db = Mock()
+    db.scalar.side_effect = [2, 17, 23, 11]
+    previous_override = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        response = client.get("/api/v1/public/stats")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["schema_version"] == "1"
+        assert payload["metrics"] == {
+            "verified_merchants": 2,
+            "payment_intents": 17,
+            "verification_attempts": 23,
+            "receipts": 11,
+        }
+        assert payload["privacy"] == "aggregate_counts_only"
+        assert payload["generated_at"].endswith("Z")
+        assert "payment_id" not in payload
+        assert "merchant_id" not in payload
+        assert db.scalar.call_count == 4
+    finally:
+        if previous_override is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous_override
