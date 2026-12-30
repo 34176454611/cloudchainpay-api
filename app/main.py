@@ -1,20 +1,26 @@
 import asyncio
 import logging
 from collections import defaultdict, deque
+from datetime import UTC, datetime
 from time import monotonic
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.api.routes.merchants import router as merchants_router
 from app.api.routes.payment_intents import router as payment_intents_router
 from app.api.routes.receipts import router as receipts_router
 from app.core.config import get_settings
-from app.db.session import engine
+from app.db.session import engine, get_db
+from app.models.merchant import Merchant
+from app.models.payment_intent import PaymentIntent
+from app.models.payment_verification import PaymentVerificationAttempt
+from app.models.receipt import Receipt
 
 logger = logging.getLogger("cloudchainpay.api")
 settings = get_settings()
@@ -132,6 +138,26 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 @app.get("/health", tags=["operations"])
 def health():
     return {"status": "ok", "service": "cloudchainpay-api"}
+
+
+@app.get("/api/v1/public/stats", tags=["public analytics"])
+def public_stats(db: Session = Depends(get_db)):
+    """Return aggregate public counters only; never expose merchant or payment identifiers."""
+    return {
+        "schema_version": "1",
+        "generated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "metrics": {
+            "verified_merchants": db.scalar(
+                select(func.count()).select_from(Merchant).where(Merchant.identity_status == "VERIFIED")
+            ) or 0,
+            "payment_intents": db.scalar(select(func.count()).select_from(PaymentIntent)) or 0,
+            "verification_attempts": db.scalar(
+                select(func.count()).select_from(PaymentVerificationAttempt)
+            ) or 0,
+            "receipts": db.scalar(select(func.count()).select_from(Receipt)) or 0,
+        },
+        "privacy": "aggregate_counts_only",
+    }
 
 
 @app.get("/ready", tags=["operations"])
