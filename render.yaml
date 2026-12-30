@@ -17,6 +17,8 @@ services:
           property: connectionString
       - key: RATE_LIMIT_PER_MINUTE
         value: "120"
+      - key: PUBLIC_WEBSITE_ORIGINS
+        value: https://cloudchainpay.com
       - key: ETHEREUM_RPC_URLS
         sync: false
       - key: TRON_RPC_URLS
