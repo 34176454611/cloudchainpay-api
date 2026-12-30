@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     receipt_issuer_id: str = ""
     receipt_issuer_key_id: str = ""
     receipt_issuer_private_key_hex: str = ""
+    admin_api_key: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

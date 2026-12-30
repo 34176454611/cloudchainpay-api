@@ -1,15 +1,17 @@
 import json
+import hmac
 import uuid
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from jsonschema import Draft202012Validator, ValidationError
 
 from app.api.deps import require_scope
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.api_key import ApiKey
 from app.models.merchant import Merchant
@@ -178,6 +180,59 @@ def revoke_api_key(
     return Response(status_code=204)
 
 
+
+
+@router.post("/admin/{merchant_id}/dev-activate")
+def admin_dev_activate_merchant(
+    merchant_id: str,
+    x_admin_api_key: str | None = Header(default=None, alias="X-Admin-API-Key"),
+    db: Session = Depends(get_db),
+):
+    settings = get_settings()
+
+    if settings.environment != "development":
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND"})
+
+    configured_key = settings.admin_api_key
+    if not configured_key:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "ADMIN_REVIEW_NOT_CONFIGURED"},
+        )
+
+    if not x_admin_api_key or not hmac.compare_digest(
+        x_admin_api_key, configured_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "ADMIN_UNAUTHORIZED"},
+        )
+
+    merchant = db.scalar(
+        select(Merchant).where(Merchant.merchant_id == merchant_id)
+    )
+    if merchant is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "MERCHANT_NOT_FOUND"},
+        )
+
+    if merchant.identity_status != "DOMAIN_CONTROL_VERIFIED":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "DOMAIN_CONTROL_NOT_VERIFIED"},
+        )
+
+    merchant.status = "ACTIVE"
+    db.add(merchant)
+    db.commit()
+    db.refresh(merchant)
+
+    return {
+        "merchant_id": merchant.merchant_id,
+        "identity_status": merchant.identity_status,
+        "status": merchant.status,
+    }
 @router.post("/me/status")
 def update_merchant_status(
     payload: MerchantStatusUpdate,
@@ -185,7 +240,11 @@ def update_merchant_status(
     db: Session = Depends(get_db),
 ):
     if payload.status == "ACTIVE" and current.identity_status != "VERIFIED":
-        raise HTTPException(status_code=409, detail={"code": "MERCHANT_IDENTITY_UNVERIFIED"})
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "MERCHANT_IDENTITY_UNVERIFIED"},
+        )
+
     current.status = payload.status
     db.add(current)
     db.commit()
