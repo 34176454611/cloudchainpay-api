@@ -1,0 +1,357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cloudchainpay:schema:v0.1:payment-receipt",
+  "title": "CloudChainPay Payment Receipt v0.1 (draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "receipt_version",
+    "protocol_version",
+    "receipt_id",
+    "receipt_revision",
+    "payment_id",
+    "merchant_id",
+    "intent_hash",
+    "content_hash",
+    "evidence_manifest",
+    "issued_at",
+    "issuer_signature"
+  ],
+  "properties": {
+    "receipt_version": {
+      "const": "0.1"
+    },
+    "protocol_version": {
+      "const": "0.1"
+    },
+    "receipt_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "receipt_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "previous_revision_hash": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "payment_id": {
+      "type": "string",
+      "pattern": "^ccp1_[0-9a-f]{64}$"
+    },
+    "merchant_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "intent": {
+      "type": "object"
+    },
+    "intent_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "merchant_signature": {
+      "type": "object"
+    },
+    "merchant_key_reference": {
+      "type": "object"
+    },
+    "settlement": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "binding": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "claim": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "finality": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "content_hash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "SHA-256"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "issuer_signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issuer_id",
+        "key_id",
+        "algorithm",
+        "signature"
+      ],
+      "properties": {
+        "issuer_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "key_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "signature": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "pattern": "^[A-Za-z0-9+/]{86}==$",
+          "minLength": 88,
+          "maxLength": 88
+        }
+      }
+    },
+    "issuer_key_status_evidence": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "evidence_manifest": {
+      "type": "object",
+      "required": [
+        "manifest_version",
+        "hash_algorithm",
+        "entries"
+      ],
+      "properties": {
+        "manifest_version": {
+          "type": "string"
+        },
+        "hash_algorithm": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "item_id",
+              "path",
+              "byte_length",
+              "hash_algorithm",
+              "content_hash"
+            ],
+            "properties": {
+              "item_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "byte_length": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hash_algorithm": {
+                "type": "string",
+                "minLength": 1
+              },
+              "content_hash": {
+                "type": "string",
+                "minLength": 1
+              },
+              "media_type": {
+                "type": "string"
+              },
+              "external_reference": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "source_records": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "verification": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "source_independence_assessments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assessment_version",
+          "evidence_item_id",
+          "verification_policy_id",
+          "source_record_ids",
+          "aggregate_level",
+          "pairwise_assessments",
+          "distinct_verified_operator_count",
+          "minimum_source_independence_level",
+          "minimum_distinct_verified_operator_count",
+          "thresholds_satisfied",
+          "assessed_at"
+        ],
+        "properties": {
+          "assessment_version": {
+            "const": "0.1"
+          },
+          "evidence_item_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "verification_policy_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "source_record_ids": {
+            "type": "array",
+            "minItems": 0,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "aggregate_level": {
+            "enum": [
+              "S0",
+              "S1",
+              "S2",
+              "S3",
+              "UNKNOWN"
+            ]
+          },
+          "pairwise_assessments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source_record_id_a",
+                "source_record_id_b",
+                "level",
+                "basis"
+              ],
+              "properties": {
+                "source_record_id_a": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "source_record_id_b": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "level": {
+                  "enum": [
+                    "S0",
+                    "S1",
+                    "S2",
+                    "S3",
+                    "UNKNOWN"
+                  ]
+                },
+                "basis": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                }
+              }
+            }
+          },
+          "distinct_verified_operator_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minimum_source_independence_level": {
+            "enum": [
+              "S0",
+              "S1",
+              "S2",
+              "S3"
+            ]
+          },
+          "minimum_distinct_verified_operator_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "thresholds_satisfied": {
+            "type": "boolean"
+          },
+          "assessed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verifier_implementation_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "known_shared_dependencies": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "known_limitations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        }
+      }
+    }
+  }
+}
