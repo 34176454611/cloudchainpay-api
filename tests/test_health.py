@@ -85,3 +85,27 @@ def test_public_stats_returns_aggregate_counts_only():
             app.dependency_overrides.pop(get_db, None)
         else:
             app.dependency_overrides[get_db] = previous_override
+
+
+def test_public_analytics_cors_allows_official_website_origin():
+    response = client.options(
+        "/api/v1/public/stats",
+        headers={
+            "Origin": "https://cloudchainpay.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://cloudchainpay.com"
+    assert "GET" in response.headers["access-control-allow-methods"]
+
+
+def test_public_analytics_cors_rejects_unlisted_origin():
+    response = client.options(
+        "/api/v1/public/stats",
+        headers={
+            "Origin": "https://attacker.example",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert "access-control-allow-origin" not in response.headers
