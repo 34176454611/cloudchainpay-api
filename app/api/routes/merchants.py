@@ -217,6 +217,19 @@ def admin_dev_activate_merchant(
             detail={"code": "MERCHANT_NOT_FOUND"},
         )
 
+    if merchant.status == "ACTIVE":
+        return {
+            "merchant_id": merchant.merchant_id,
+            "identity_status": merchant.identity_status,
+            "status": merchant.status,
+        }
+
+    if merchant.status != "PENDING":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "MERCHANT_STATUS_NOT_ACTIVATABLE"},
+        )
+
     if merchant.identity_status != "DOMAIN_CONTROL_VERIFIED":
         raise HTTPException(
             status_code=409,
@@ -239,6 +252,12 @@ def update_merchant_status(
     current: Merchant = Depends(require_scope("merchant:manage")),
     db: Session = Depends(get_db),
 ):
+    if payload.status == "ACTIVE" and current.status == "SUSPENDED":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "MERCHANT_REACTIVATION_REQUIRES_ADMIN"},
+        )
+
     if payload.status == "ACTIVE" and current.identity_status != "VERIFIED":
         raise HTTPException(
             status_code=409,
