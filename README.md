@@ -19,3 +19,9 @@ Protocol repositories are compatibility references only during MVP delivery. Thi
 ## Development
 
 Active implementation branch: `develop` (to be created after repository initialization).
+
+## Project-wide requirements
+
+The canonical cross-repository requirements are maintained in the [CloudChainPay Master Project Specification](https://github.com/34176454611/cloudchainpay/blob/main/docs/MASTER_PROJECT_SPEC.md). This repository owns the Core API implementation. Follow its RESTful resource model, OpenAPI contract, security boundaries, idempotency rules, receipt-verification requirements, Docker-first workflow, and phased Python-MVP-to-Java migration plan. The master specification is authoritative where repository documentation is incomplete; implementation and release status must still be verified from code and tests.
+
+Related repositories: [Website](https://github.com/34176454611/cloudchainpay) · [Protocol](https://github.com/34176454611/cloudchainpay-protocol) · [Merchant Portal](https://github.com/34176454611/cloudchainpay-merchant).
