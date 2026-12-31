@@ -98,16 +98,87 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         assert verified.json()["status"] == "VERIFIED"
         assert verified.json()["identity_status"] == "DOMAIN_CONTROL_VERIFIED"
         assert verified.json()["merchant_status"] == "PENDING"
-        # Full identity activation remains gated on the Registry binding stage.
+
+        # A merchant cannot self-activate after domain control verification.
+        self_activation = client.post(
+            "/api/v1/merchants/me/status",
+            headers=auth,
+            json={"status": "ACTIVE"},
+        )
+        assert self_activation.status_code == 409
+        assert self_activation.json()["error"]["code"] == "MERCHANT_IDENTITY_UNVERIFIED"
+
+        # The development-only admin endpoint must be unavailable in production.
+        settings = get_settings()
+        monkeypatch.setattr(settings, "environment", "production")
+        monkeypatch.setattr(settings, "admin_api_key", "ci-admin-secret")
+        production_review = client.post(
+            f"/api/v1/merchants/admin/{merchant_id}/dev-activate",
+            headers={"X-Admin-API-Key": "ci-admin-secret"},
+        )
+        assert production_review.status_code == 404
+
+        # Local development approval is separate from domain control verification.
+        settings = get_settings()
+        monkeypatch.setattr(settings, "environment", "development")
+        monkeypatch.setattr(settings, "admin_api_key", "ci-admin-secret")
+
+        unauthorized_review = client.post(
+            f"/api/v1/merchants/admin/{merchant_id}/dev-activate",
+            headers={"X-Admin-API-Key": "wrong-secret"},
+        )
+        assert unauthorized_review.status_code == 401
+
+        approved = client.post(
+            f"/api/v1/merchants/admin/{merchant_id}/dev-activate",
+            headers={"X-Admin-API-Key": "ci-admin-secret"},
+        )
+        assert approved.status_code == 200
+        assert approved.json()["identity_status"] == "DOMAIN_CONTROL_VERIFIED"
+        assert approved.json()["status"] == "ACTIVE"
+
+        # Repeating development activation for an already-active merchant is idempotent.
+        approved_again = client.post(
+            f"/api/v1/merchants/admin/{merchant_id}/dev-activate",
+            headers={"X-Admin-API-Key": "ci-admin-secret"},
+        )
+        assert approved_again.status_code == 200
+        assert approved_again.json()["status"] == "ACTIVE"
+
+        # Development activation must not clear a suspended merchant state.
         from app.models.merchant import Merchant
         with SessionLocal() as db:
-            merchant_record = db.query(Merchant).filter_by(merchant_id=merchant_id).one()
-            merchant_record.identity_status = "VERIFIED"
+            merchant_record = db.query(Merchant).filter_by(
+                merchant_id=merchant_id
+            ).one()
+            merchant_record.status = "SUSPENDED"
+            db.commit()
+        blocked_admin_reactivation = client.post(
+            f"/api/v1/merchants/admin/{merchant_id}/dev-activate",
+            headers={"X-Admin-API-Key": "ci-admin-secret"},
+        )
+        assert blocked_admin_reactivation.status_code == 409
+        assert blocked_admin_reactivation.json()["error"]["code"] == "MERCHANT_STATUS_NOT_ACTIVATABLE"
+        with SessionLocal() as db:
+            merchant_record = db.query(Merchant).filter_by(
+                merchant_id=merchant_id
+            ).one()
             merchant_record.status = "ACTIVE"
             db.commit()
+
         activated = client.get(f"/api/v1/merchants/{merchant_id}", headers=auth)
         assert activated.status_code == 200
-        assert activated.json()["identity_status"] == "VERIFIED"
+        assert activated.json()["identity_status"] == "DOMAIN_CONTROL_VERIFIED"
+
+        # Simulate the Registry completing full identity verification.
+        from app.models.merchant import Merchant
+        with SessionLocal() as db:
+            merchant_record = db.query(Merchant).filter_by(
+                merchant_id=merchant_id
+            ).one()
+            merchant_record.identity_status = "VERIFIED"
+            db.commit()
+
         suspended = client.post(
             "/api/v1/merchants/me/status", headers=auth, json={"status": "SUSPENDED"}
         )
@@ -119,7 +190,17 @@ def test_merchant_payment_intent_verification_receipt_and_key_lifecycle(monkeypa
         reactivated = client.post(
             "/api/v1/merchants/me/status", headers=auth, json={"status": "ACTIVE"}
         )
-        assert reactivated.status_code == 200
+        assert reactivated.status_code == 409
+        assert reactivated.json()["error"]["code"] == "MERCHANT_REACTIVATION_REQUIRES_ADMIN"
+        with SessionLocal() as db:
+            merchant_record = db.query(Merchant).filter_by(
+                merchant_id=merchant_id
+            ).one()
+            assert merchant_record.status == "SUSPENDED"
+            # Simulate a separate trusted administrator action so the remainder
+            # of this integration test can exercise active-merchant payment APIs.
+            merchant_record.status = "ACTIVE"
+            db.commit()
 
         oversized_intent = client.post(
             "/api/v1/payments/intents",
